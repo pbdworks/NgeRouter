@@ -1,3 +1,8 @@
+# v0.7.2 (2026-12-20)
+
+## Changes
+- **README**: simple README with screenshots of the modified dashboard (Ikhtisar & Usage), feature list, credits to decolua/9router & yanstd888/9routerx, and Kenari (kenari.id) as main provider.
+
 # v0.7.1 (2026-12-20)
 
 ## Changes
