@@ -3,7 +3,6 @@
 import { useState } from "react";
 import { Card, Button } from "@/shared/components";
 import { useCopyToClipboard } from "@/shared/hooks/useCopyToClipboard";
-import { useTheme } from "@/shared/hooks/useTheme";
 import dynamic from "next/dynamic";
 import { MONACO_VS_PATH } from "@/shared/constants/monaco";
 
@@ -36,7 +35,6 @@ const EDITOR_OPTIONS = {
 };
 
 export default function TranslatorPage() {
-  const { isDark } = useTheme();
   const [contents, setContents] = useState({});
   const [expanded, setExpanded] = useState({ 1: true });
   const [loading, setLoading] = useState({});
@@ -277,7 +275,7 @@ export default function TranslatorPage() {
                         setContent(step.id, v || "");
                         if (step.id === 1) detectMeta(v || "");
                       }}
-                      theme={isDark ? "vs-dark" : "vs"}
+                      theme="vs-dark"
                       options={EDITOR_OPTIONS}
                     />
                   </div>

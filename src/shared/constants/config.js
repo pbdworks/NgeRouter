@@ -33,10 +33,12 @@ export const UPDATER_CONFIG = {
   appPort: 20128,
 };
 
-// Theme configuration
+// Theme configuration — dark-only build. `dark` is always on <html>;
+// there is no light mode and no toggle. storageKey kept for clearing
+// any legacy persisted value.
 export const THEME_CONFIG = {
   storageKey: "theme",
-  defaultTheme: "system", // "light" | "dark" | "system"
+  defaultTheme: "dark",
 };
 
 // Subscription

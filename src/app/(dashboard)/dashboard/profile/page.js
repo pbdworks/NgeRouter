@@ -6,14 +6,12 @@ import DisplayCurrencyCard from "@/shared/components/DisplayCurrencyCard";
 import CloudPriceCard from "@/shared/components/CloudPriceCard";
 import Modal, { ConfirmModal } from "@/shared/components/Modal";
 import LanguageSwitcher from "@/shared/components/LanguageSwitcher";
-import { useTheme } from "@/shared/hooks/useTheme";
 import { cn } from "@/shared/utils/cn";
 import { APP_CONFIG } from "@/shared/constants/config";
 import { getPreferredLocale } from "@/i18n/preference";
 import { LOCALE_FLAGS } from "@/shared/constants/locales";
 
 export default function ProfilePage() {
-  const { theme, setTheme, isDark } = useTheme();
   const [locale, setLocale] = useState("en");
   useEffect(() => {
     setLocale(getPreferredLocale());
@@ -774,26 +772,9 @@ export default function ProfilePage() {
                 <p className="text-sm text-text-muted">Running on your machine</p>
               </div>
             </div>
-            <div className="inline-flex p-1 rounded-full lg-inset w-full sm:w-auto">
-              {["light", "dark", "system"].map((option) => (
-                <button
-                  key={option}
-                  type="button"
-                  aria-pressed={theme === option}
-                  onClick={() => setTheme(option)}
-                  className={cn(
-                    "flex items-center justify-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1.5 rounded-full font-medium transition-all flex-1 sm:flex-initial",
-                    theme === option
-                      ? "bg-white text-black shadow-sm"
-                      : "text-text-muted hover:text-text-main"
-                  )}
-                >
-                  <span className="material-symbols-outlined text-[18px]">
-                    {option === "light" ? "light_mode" : option === "dark" ? "dark_mode" : "contrast"}
-                  </span>
-                  <span className="capitalize text-xs sm:text-sm">{option}</span>
-                </button>
-              ))}
+            <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full lg-inset text-xs sm:text-sm font-medium text-text-muted">
+              <span className="material-symbols-outlined text-[18px]">dark_mode</span>
+              <span>Dark only</span>
             </div>
           </div>
           <div className="flex flex-col gap-3 pt-4 border-t border-border">

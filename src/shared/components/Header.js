@@ -7,7 +7,6 @@ import PropTypes from "prop-types";
 import ProviderIcon from "@/shared/components/ProviderIcon";
 import HeaderMenu from "@/shared/components/HeaderMenu";
 import HeaderLanguage from "@/shared/components/HeaderLanguage";
-import ThemeToggle from "@/shared/components/ThemeToggle";
 
 import { useHeaderSearchStore } from "@/store/headerSearchStore";
 import { useHeaderFilterStore } from "@/store/headerFilterStore";
@@ -342,7 +341,6 @@ export default function Header({ onMenuClick, showMenuButton = true }) {
         <HeaderFilter />
         <HeaderSearch />
         <div className="flex h-9 items-center gap-0.5 rounded-full lg-inset p-0.5">
-          <ThemeToggle />
           <HeaderLanguage />
           <HeaderMenu onLogout={handleLogout} />
         </div>

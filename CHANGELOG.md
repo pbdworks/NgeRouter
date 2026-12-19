@@ -1,3 +1,8 @@
+# v0.8.0 (2026-12-20)
+
+## Changes
+- **Dark mode only**: light mode removed entirely — `dark` is permanent on `<html>`, `:root` carries the dark (NgeProject obsidian) tokens, no theme toggle in Header/Auth/Settings, theme store/provider/hook deleted, translator editor forced to `vs-dark`. Old persisted `theme` values are ignored.
+
 # v0.7.2 (2026-12-20)
 
 ## Changes
