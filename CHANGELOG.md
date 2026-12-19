@@ -1,3 +1,8 @@
+# v0.7.1 (2026-12-20)
+
+## Changes
+- **Favicon/tab icon**: browser tab now uses the sidebar mark (hub glyph in a rounded black square) — `public/favicon.svg`, `public/icons/icon-192/512.svg`, regenerated `src/app/favicon.ico`, wired in layout metadata (svg + ico + apple-touch).
+
 # v0.7.0 (2026-12-20)
 
 ## Changes

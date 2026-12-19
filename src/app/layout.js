@@ -26,7 +26,12 @@ export const metadata = {
   title: "NgeRouter - AI Infrastructure Management",
   description: "One endpoint for all your AI providers. Manage keys, monitor usage, and scale effortlessly.",
   icons: {
-    icon: "/favicon.svg",
+    // Tab/breadcrumb icon = sidebar mark (hub in a rounded square).
+    icon: [
+      { url: "/favicon.svg", type: "image/svg+xml" },
+      { url: "/favicon.ico", sizes: "32x32" },
+    ],
+    apple: "/icons/icon-192.svg",
   },
 };
 
