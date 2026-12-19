@@ -2,22 +2,23 @@ import pkg from "../../../package.json" with { type: "json" };
 
 // App configuration
 export const APP_CONFIG = {
-  name: "pbd.router",
+  name: "NgeRouter",
   description: "AI Infrastructure Management",
   version: pkg.version,
 };
 
 // GitHub configuration
 export const GITHUB_CONFIG = {
-  changelogUrl: "https://raw.githubusercontent.com/decolua/9router/refs/heads/master/CHANGELOG.md",
-  donateUrl: "https://9router.com/api/donate",
+  changelogUrl: "https://raw.githubusercontent.com/pbdworks/NgeRouter/refs/heads/master/CHANGELOG.md",
+  donateUrl: "https://github.com/pbdworks/NgeRouter",
 };
 
-// Updater configuration
+// Updater configuration — NgeRouter ships from source/git, not npm.
+// installCmd is the human instruction shown in the update modal.
 export const UPDATER_CONFIG = {
   npmPackageName: "9router",
-  installCmd: "npm i -g 9router",
-  installCmdLatest: "npm i -g 9router@latest --prefer-online",
+  installCmd: "git pull && npm run cli:pack",
+  installCmdLatest: "git pull && npm run cli:pack",
   shutdownCountdownSec: 3,
   exitDelayMs: 500,
   statusPort: 20129,

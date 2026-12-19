@@ -16,7 +16,7 @@
 .fonts-loaded .material-symbols-outlined { opacity: 1; transition: opacity .12s ease-out; }
 
 /* ============================================================
-   pbd.router palette — NgeProject Obsidian Monochrome tokens.
+   NgeRouter palette — NgeProject Obsidian Monochrome tokens.
    Accent stays white #ffffff; dark surfaces follow NgeProject
    (canvas #07080a, sidebar rgba(12,13,16,.8), surface rgba(17,18,22,.82)).
    Light mode is the inverse: paper canvas, near-black text, black accent.

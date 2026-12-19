@@ -92,7 +92,7 @@ export const NETLIFY_RELAY_FUNCTION_CODE = `exports.handler = async (event) => {
 };
 `;
 export const NETLIFY_INDEX_HTML = `<!doctype html>
-<html><head><meta charset="utf-8"><title>9Router Relay</title></head>
+<html><head><meta charset="utf-8"><title>NgeRouter Relay</title></head>
 <body><p>9Router relay function lives at <code>/.netlify/functions/relay</code>.</p></body></html>
 `;
 export function sha1Hex(bytes) {
@@ -191,7 +191,7 @@ export function buildRelayUrl(siteUrl) {
 export function netlifyHeaders(token) {
   return {
     Authorization: `Bearer ${token}`,
-    "User-Agent": "9Router",
+    "User-Agent": "NgeRouter",
   };
 }
 

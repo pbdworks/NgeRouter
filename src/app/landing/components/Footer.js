@@ -11,7 +11,7 @@ export default function Footer() {
               <div className="size-6 rounded bg-white flex items-center justify-center text-black">
                 <span className="material-symbols-outlined text-[16px]">hub</span>
               </div>
-              <h3 className="text-white text-lg font-bold">pbd.router</h3>
+              <h3 className="text-white text-lg font-bold">NgeRouter</h3>
             </div>
             <p className="text-white/50 text-sm max-w-xs mb-6">
               The unified endpoint for AI generation. Connect, route, and manage your AI providers with ease.
@@ -48,7 +48,7 @@ export default function Footer() {
         
         {/* Bottom */}
         <div className="border-t border-[#3a3a3a] pt-8 flex flex-col md:flex-row justify-between items-center gap-4">
-          <p className="text-gray-600 text-sm">© 2025 pbd.router. All rights reserved.</p>
+          <p className="text-gray-600 text-sm">© 2025 NgeRouter. All rights reserved.</p>
           <div className="flex gap-6">
             <a className="text-gray-600 hover:text-white text-sm transition-colors" href="https://github.com/decolua/9router" target="_blank" rel="noopener noreferrer">GitHub</a>
             <a className="text-gray-600 hover:text-white text-sm transition-colors" href="https://www.npmjs.com/package/9router" target="_blank" rel="noopener noreferrer">NPM</a>

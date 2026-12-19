@@ -15,7 +15,7 @@ export const PI_MAX_TOKENS = [16000, 32000, 64000, 128000];
 // Levels an OpenAI-compatible backend can express through Pi's default
 // level -> provider-value mapping. `xhigh` and `max` are supported by Pi only
 // when an explicit provider value is mapped for them, which is what
-// thinkingLevelMapFromLevels writes from 9Router's per-model level set.
+// thinkingLevelMapFromLevels writes from NgeRouter's per-model level set.
 export const PI_THINKING_LEVELS = ["off", "minimal", "low", "medium", "high", "xhigh", "max"];
 export const PI_ALL_THINKING_LEVELS = PI_THINKING_LEVELS;
 

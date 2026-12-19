@@ -137,7 +137,7 @@ export async function POST(request) {
     const normalizedBaseUrl = baseUrl.endsWith("/v1") ? baseUrl : `${baseUrl}/v1`;
     // Custom providers ignore auth.json - the key must travel as a static header
     setNestedSection(parsed, "model_providers.9router", {
-      name: "pbd.router",
+      name: "NgeRouter",
       base_url: normalizedBaseUrl,
       wire_api: "responses",
       http_headers: { Authorization: `Bearer ${apiKey}` },
@@ -217,7 +217,7 @@ export async function DELETE() {
 
     return NextResponse.json({
       success: true,
-      message: "pbd.router settings removed successfully",
+      message: "NgeRouter settings removed successfully",
     });
   } catch (error) {
     console.log("Error resetting codex settings:", error);

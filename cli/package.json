@@ -1,7 +1,7 @@
 {
   "name": "9router",
-  "version": "0.6.3",
-  "description": "9Router CLI - Start and manage 9Router server",
+  "version": "0.7.0",
+  "description": "NgeRouter CLI - Start and manage NgeRouter server",
   "bin": {
     "9router": "./cli.js"
   },
@@ -37,7 +37,7 @@
     "node": ">=20.18.1"
   },
   "keywords": [
-    "9router",
+    "ngerouter",
     "cli",
     "proxy",
     "ai",

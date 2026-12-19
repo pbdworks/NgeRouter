@@ -44,7 +44,7 @@ function validRate(value) {
 
 async function readRates(source, wanted) {
   const res = await fetch(source, {
-    headers: { "User-Agent": "pbd.router" },
+    headers: { "User-Agent": "NgeRouter" },
     signal: AbortSignal.timeout(RATE_TIMEOUT_MS),
   });
   if (!res.ok) throw new Error(`unexpected status ${res.status}`);

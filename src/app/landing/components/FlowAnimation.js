@@ -48,13 +48,13 @@ export default function FlowAnimation() {
 
   return (
     <div className="mt-16 w-full max-w-4xl relative h-[360px] hidden md:flex items-center justify-center animate-[float_6s_ease-in-out_infinite]">
-      {/* pbd.router Hub - Center */}
+      {/* NgeRouter Hub - Center */}
       <div className="relative z-20 w-32 h-32 rounded-full bg-[#262626] border-2 border-white shadow-[var(--shadow-soft)] flex flex-col items-center justify-center gap-1 group cursor-pointer hover:scale-105 transition-transform duration-500">
         <span className="material-symbols-outlined text-4xl text-white">
           hub
         </span>
         <span className="text-xs font-bold text-white tracking-widest uppercase">
-          pbd.router
+          NgeRouter
         </span>
         <div className="absolute inset-0 rounded-full border border-white/30 animate-ping opacity-20"></div>
       </div>
@@ -79,7 +79,7 @@ export default function FlowAnimation() {
         ))}
       </div>
 
-      {/* SVG Lines from CLI to pbd.router */}
+      {/* SVG Lines from CLI to NgeRouter */}
       <svg
         className="absolute inset-0 w-full h-full z-10 pointer-events-none stroke-yellow-700"
         xmlns="http://www.w3.org/2000/svg"
@@ -114,7 +114,7 @@ export default function FlowAnimation() {
         ></path>
       </svg>
 
-      {/* SVG Lines from pbd.router to Providers */}
+      {/* SVG Lines from NgeRouter to Providers */}
       <svg
         className="absolute inset-0 w-full h-full z-10 pointer-events-none"
         xmlns="http://www.w3.org/2000/svg"

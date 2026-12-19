@@ -116,7 +116,7 @@ const getPageInfo = (pathname) => {
   if (pathname.includes("/mitm"))
     return {
       title: "MITM Proxy",
-      description: "Intercept CLI tool traffic and route through pbd.router",
+      description: "Intercept CLI tool traffic and route through NgeRouter",
       icon: "security",
       breadcrumbs: [],
     };
@@ -151,7 +151,7 @@ const getPageInfo = (pathname) => {
   if (pathname.includes("/skills"))
     return {
       title: "Agent Skills",
-      description: "Copy a link and paste to your AI to use pbd.router — no install needed",
+      description: "Copy a link and paste to your AI to use NgeRouter — no install needed",
       icon: "extension",
       breadcrumbs: [],
     };

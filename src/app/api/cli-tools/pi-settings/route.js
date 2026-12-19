@@ -188,7 +188,7 @@ export async function POST(request) {
 
     return NextResponse.json({
       success: true,
-      message: "Pi settings applied! Use /model in Pi to select the pbd.router model.",
+      message: "Pi settings applied! Use /model in Pi to select the NgeRouter model.",
       configPath,
     });
   } catch (err) {
@@ -213,7 +213,7 @@ export async function DELETE() {
       await fs.writeFile(configPath, JSON.stringify(existing, null, 2), "utf-8");
     }
 
-    return NextResponse.json({ success: true, message: "pbd.router removed from Pi" });
+    return NextResponse.json({ success: true, message: "NgeRouter removed from Pi" });
   } catch (err) {
     return NextResponse.json({ error: { message: err.message } }, { status: 500 });
   }

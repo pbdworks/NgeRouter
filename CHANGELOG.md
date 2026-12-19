@@ -1,3 +1,8 @@
+# v0.7.0 (2026-12-20)
+
+## Changes
+- **Rebrand**: `pbd.router` → **NgeRouter** across the whole dashboard, landing, login, CLI-tool copy, layout/manifest metadata, and package descriptions. Internal compatibility keys intentionally kept (`~/.9router` data dir, env vars, `sk_9router` check, `custom:9Router-*` model ids, CLI binary name `9router`) so existing installs/data keep working.
+
 # v0.6.4 (2026-12-20)
 
 ## Features

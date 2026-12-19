@@ -1,7 +1,7 @@
 {
-  "name": "pbd-router-app",
-  "version": "0.6.4",
-  "description": "pbd.router web dashboard",
+  "name": "ngerouter-app",
+  "version": "0.7.0",
+  "description": "NgeRouter web dashboard",
   "private": true,
   "engines": {
     "node": ">=20.18.1"
@@ -82,5 +82,9 @@
   "allowScripts": {
     "onnxruntime-node@1.30.0": true,
     "protobufjs@7.6.6": true
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/pbdworks/NgeRouter.git"
   }
 }

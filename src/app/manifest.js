@@ -1,7 +1,7 @@
 export default function manifest() {
   return {
-    name: 'pbd.router - AI Infrastructure Management',
-    short_name: 'pbd.router',
+    name: 'NgeRouter - AI Infrastructure Management',
+    short_name: 'NgeRouter',
     description: 'One endpoint for all your AI providers. Manage keys, monitor usage, and scale effortlessly.',
     start_url: '/',
     display: 'standalone',

@@ -1,4 +1,4 @@
-// pbd.router palette — NgeProject Obsidian Monochrome.
+// NgeRouter palette — NgeProject Obsidian Monochrome.
 // Accent is white #ffffff in dark mode, near-black in light mode (see globals.css).
 export const COLORS = {
   primary: {
