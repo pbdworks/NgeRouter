@@ -15,6 +15,7 @@ import {
   clearStickyComboSession,
   orderModelsByChoice,
 } from "./systemoneRouter.js";
+import { promptCacheKey, orderByRendezvous } from "./cacheAffinity.js";
 
 // Peek a 2xx combo response for real content. Returns null for non-SSE responses (leave
 // them untouched). For SSE, returns { outcome: "content"|"empty", finishReason, response }
@@ -446,6 +447,17 @@ export async function handleComboChat({
       } catch (err) {
         log.warn("COMBO", `smart-router error, fallback to order: [${models.join(", ")}]`, { error: err?.message || String(err) });
       }
+    }
+  } else if (comboStrategy === "cache-optimized") {
+    // Cache-aware affinity (9routerX port): deterministic rendezvous ordering
+    // by the prompt-cache key. Same prefix -> same first candidate -> warm
+    // upstream prompt cache. Stateless: no session pinning, no storage.
+    const key = promptCacheKey(body);
+    if (key) {
+      rotatedModels = orderByRendezvous(models, key);
+      log.info("COMBO", `cache-optimized → ${rotatedModels[0]} (key ${key.slice(0, 8)}…)`);
+    } else {
+      log.info("COMBO", "cache-optimized: no reusable prefix, fallback order");
     }
   } else {
     // Apply rotation strategy if enabled

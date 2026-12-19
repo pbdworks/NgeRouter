@@ -3,6 +3,12 @@ export async function register() {
     const { initConsoleLogCapture } = await import("@/lib/consoleLogBuffer");
     initConsoleLogCapture();
 
+    // Boot the server-side app lifecycle once at process start (background
+    // tasks, auto-resume, CloudPrice boot fetch). Importing from the root
+    // layout alone is too late: all pages are prerendered, so the layout may
+    // never evaluate in a standalone production server.
+    await import("@/shared/services/bootstrap");
+
     // Server-only: lets capabilities.js read the synced catalog without pulling
     // node:fs into the dashboard's browser bundle.
     const { installCatalogSource } = await import("open-sse/providers/catalogOverride.js");

@@ -340,6 +340,59 @@ export async function saveRequestUsage(entry) {
   }
 }
 
+/**
+ * Aggregate cached-token usage per provider|model from the daily rollups
+ * (usageDaily.byModel — the same source getUsageStats("all") sums), priced
+ * with the current pricing table. Powers the Cost Saved figure on the Usage
+ * Cache tab: for each model,
+ *   saved = cachedTokens × (input − cached)/1M + cacheCreationTokens × cache_creation/1M
+ * (see calculateCacheCostSaved). cacheCreationTokens is tracked per request
+ * in usageHistory.tokens but not in the daily rollup, so it reads as 0 here —
+ * the read-side saving (the dominant term) is exact; the write-side premium
+ * is approximated as zero until the rollup carries it.
+ */
+export async function getCacheCostSaved() {
+  const db = await getAdapter();
+  const { getPricingForModel } = await import("./pricingRepo.js");
+  const { calculateCacheCostSaved } = await import("open-sse/providers/pricing.js");
+
+  const byModel = new Map();
+  for (const row of db.all(`SELECT data FROM usageDaily`)) {
+    const day = parseJson(row.data, {}) || {};
+    for (const m of Object.values(day.byModel || {})) {
+      const rawModel = m.rawModel || "";
+      const provider = m.provider || "";
+      if (!rawModel) continue;
+      const key = provider ? `${provider}|${rawModel}` : rawModel;
+      let agg = byModel.get(key);
+      if (!agg) {
+        agg = { provider, model: rawModel, requests: 0, promptTokens: 0, cachedTokens: 0, cacheCreationTokens: 0, cost: 0, costSaved: 0, priced: false };
+        byModel.set(key, agg);
+      }
+      agg.requests += m.requests || 0;
+      agg.promptTokens += m.promptTokens || 0;
+      agg.cachedTokens += m.cachedTokens || 0;
+      agg.cost += m.cost || 0;
+    }
+  }
+
+  const models = [];
+  let costSaved = 0;
+  for (const agg of byModel.values()) {
+    if (!agg.cachedTokens && !agg.cacheCreationTokens) continue;
+    const pricing = await getPricingForModel(agg.provider, agg.model).catch(() => null);
+    agg.priced = Boolean(pricing);
+    agg.pricing = pricing
+      ? { input: pricing.input ?? null, output: pricing.output ?? null, cached: pricing.cached ?? null, cacheCreation: pricing.cache_creation ?? null }
+      : null;
+    agg.costSaved = pricing ? Math.max(0, calculateCacheCostSaved(agg, pricing)) : 0;
+    costSaved += agg.costSaved;
+    models.push(agg);
+  }
+  models.sort((a, b) => b.costSaved - a.costSaved);
+  return { costSaved, models };
+}
+
 export async function getUsageHistory(filter = {}) {
   const db = await getAdapter();
   const conds = [];
@@ -424,6 +477,7 @@ export async function getUsageStats(period = "all") {
   const stats = {
     totalRequests: 0,
     totalPromptTokens: 0, totalCompletionTokens: 0, totalCachedTokens: 0, totalCost: 0,
+    failedRequests: 0, avgResponseTimeMs: null,
     byProvider: {}, byModel: {}, byAccount: {}, byApiKey: {}, byEndpoint: {},
     last10Minutes: [],
     pending: pendingRequests,
@@ -694,6 +748,42 @@ export async function getUsageStats(period = "all") {
   }
 
   stats.totalRequests = Object.values(stats.byProvider).reduce((sum, p) => sum + (p.requests || 0), 0);
+
+  // ponytail: Failed = non-ok rows in usageHistory (successes only ever wrote
+  // "ok", so this is 0 today); avg latency = mean latency.total from the
+  // capped requestDetails set (observability only). Revisit when failures
+  // start being recorded per-request or latency needs its own rollup.
+  try {
+    let from;
+    if (period === "today") {
+      const startOfDay = new Date();
+      startOfDay.setHours(0, 0, 0, 0);
+      from = startOfDay.toISOString();
+    } else if (period === "24h") {
+      from = new Date(Date.now() - PERIOD_MS["24h"]).toISOString();
+    } else if (period === "7d" || period === "30d" || period === "60d") {
+      const days = { "7d": 7, "30d": 30, "60d": 60 }[period];
+      const d = new Date();
+      d.setHours(0, 0, 0, 0);
+      d.setDate(d.getDate() - days + 1);
+      from = d.toISOString();
+    } else {
+      from = null;
+    }
+    const where = from ? "WHERE timestamp >= ?" : "";
+    const params = from ? [from] : [];
+    const fRow = db.get(`SELECT COUNT(*) AS c FROM usageHistory ${where} ${from ? "AND" : "WHERE"} (status IS NOT NULL AND status != '' AND status != 'ok' AND status != 'success')`, params);
+    stats.failedRequests = fRow ? fRow.c : 0;
+
+    const detRows = db.all(`SELECT data FROM requestDetails ${where} ORDER BY timestamp DESC LIMIT 1000`, params);
+    let sum = 0, n = 0;
+    for (const r of detRows) {
+      const total = parseJson(r.data, {})?.latency?.total;
+      if (typeof total === "number" && total > 0) { sum += total; n++; }
+    }
+    stats.avgResponseTimeMs = n > 0 ? Math.round(sum / n) : null;
+  } catch {}
+
   return stats;
 }
 
@@ -769,6 +859,7 @@ export async function getChartData(period = "7d") {
       const dateKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
       const dayData = dayMap[dateKey];
       return {
+        date: dateKey,
         label: labelFn(d),
         tokens: dayData ? (dayData.promptTokens || 0) + (dayData.completionTokens || 0) : 0,
         cost: dayData ? (dayData.cost || 0) : 0,
@@ -791,6 +882,7 @@ export async function getChartData(period = "7d") {
     const dateKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
     const dayData = dayMap[dateKey];
     return {
+      date: dateKey,
       label: labelFn(d),
       tokens: dayData ? (dayData.promptTokens || 0) + (dayData.completionTokens || 0) : 0,
       cost: dayData ? (dayData.cost || 0) : 0,

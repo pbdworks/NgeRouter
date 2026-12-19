@@ -539,3 +539,37 @@ export function calculateCostFromTokens(tokens, pricing) {
 
   return cost;
 }
+
+/**
+ * Cost saved by a cache read/write, in dollars:
+ *   (cached tokens billed at full input rate − billed at cache rate)
+ *   + (cache-write tokens × cache write rate)
+ *
+ * The write term is the tokens the user pays cache_creation for — those are
+ * tokens that were NOT served from cache, so they add cost, not saving. This
+ * mirrors calculateCostFromTokens: every token here is cache-inclusive
+ * (prompt_tokens ⊇ cached ∪ cache_creation), so the "full price" side prices
+ * the cached subset at the input rate and credits the cache-rate billing.
+ *
+ * @param {{cachedTokens?: number, cacheCreationTokens?: number}} usage
+ * @param {object} pricing — rates per 1M tokens ({input, output, cached, cache_creation, …})
+ * @returns {number} dollars saved (may be negative if cache rates exceed input)
+ */
+export function calculateCacheCostSaved(usage, pricing) {
+  if (!pricing) return 0;
+  const cached = Math.max(0, Number(usage?.cachedTokens) || 0);
+  const creation = Math.max(0, Number(usage?.cacheCreationTokens) || 0);
+  // Long-context tier mirror (calculateCostFromTokens bills above threshold at
+  // tier rates). Callers with per-request prompt size pass `inputTokens` for
+  // the threshold check; aggregate callers omit it (uses base rates).
+  const longContext = pricing.long_context;
+  const rates = longContext && usage?.inputTokens > longContext.threshold
+    ? { ...pricing, ...longContext }
+    : pricing;
+  const inputRate = rates.input || 0;
+  const cachedRate = rates.cached ?? inputRate;
+  const creationRate = rates.cache_creation ?? inputRate;
+  const savedRead = cached * ((inputRate - cachedRate) / 1000000);
+  const savedWrite = creation * (creationRate / 1000000);
+  return savedRead + savedWrite;
+}

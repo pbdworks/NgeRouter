@@ -55,12 +55,18 @@ export async function getPricingForModel(provider, model) {
   const { getPricingForModel: resolveConst, PROVIDER_PRICING, isFreeModel } = await import("open-sse/providers/pricing.js");
   // A hand-written gateway price and a free namespace stay authoritative; next
   // comes the list price synced daily from models.dev, so a price change upstream
-  // needs no code change; the static tables remain the fallback.
+  // needs no code change; then the CloudPrice boot snapshot; the static tables
+  // remain the final fallback for models neither source covers.
   if (provider && PROVIDER_PRICING[provider]?.[model]) return PROVIDER_PRICING[provider][model];
   if (!isFreeModel(model)) {
     const { getCatalogPricing } = await import("open-sse/providers/catalogOverride.js");
     const synced = getCatalogPricing(provider, model);
     if (synced) return synced;
+
+    const { getCloudPriceSnapshot, lookupCloudPricePricing } = await import("./cloudPriceRepo.js");
+    const snap = await getCloudPriceSnapshot().catch(() => null);
+    const cp = lookupCloudPricePricing(snap, model);
+    if (cp) return cp;
   }
   return resolveConst(provider, model);
 }

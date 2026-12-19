@@ -17,5 +17,8 @@ export {
   getCustomModels, addCustomModel, deleteCustomModel,
   getMitmAlias, setMitmAliasAll,
   getPricing, getPricingForModel, updatePricing, resetPricing, resetAllPricing,
+  lookupSemanticCache, storeSemanticCache, listSemanticCacheEntries,
+  deleteSemanticCacheEntry, clearSemanticCache, getSemanticCacheStats,
+  getCloudPriceSnapshot, saveCloudPriceSnapshot, clearCloudPriceSnapshot,
   exportDb, importDb,
 } from "@/lib/db/index.js";

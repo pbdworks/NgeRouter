@@ -42,13 +42,17 @@ export default function Pagination({
       )}
     >
       {/* Info text */}
-      {totalItems > 0 && (
-        <div className="text-sm text-text-muted">
-          Showing <span className="font-medium text-text-main">{startItem}</span> to{" "}
-          <span className="font-medium text-text-main">{endItem}</span> of{" "}
-          <span className="font-medium text-text-main">{totalItems}</span> results
-        </div>
-      )}
+      <div className="text-sm text-text-muted">
+        {totalItems > 0 ? (
+          <>
+            Showing <span className="font-medium text-text-main">{startItem}</span> to{" "}
+            <span className="font-medium text-text-main">{endItem}</span> of{" "}
+            <span className="font-medium text-text-main">{totalItems}</span> results
+          </>
+        ) : (
+          <>Showing <span className="font-medium text-text-main">0</span> results · Page <span className="font-medium text-text-main">{currentPage}</span></>
+        )}
+      </div>
 
       <div className="flex flex-wrap items-center justify-center gap-2 sm:gap-4">
         {/* Page size selector */}

@@ -19,7 +19,7 @@ export default function Navigation() {
           <div className="size-8 rounded bg-linear-to-br from-brand-500 to-brand-700 flex items-center justify-center text-white">
             <span className="material-symbols-outlined text-[20px]">hub</span>
           </div>
-          <h2 className="text-white text-xl font-bold tracking-tight">9Router</h2>
+          <h2 className="text-white text-xl font-bold tracking-tight">pbd.router</h2>
         </button>
 
         {/* Desktop menu */}
@@ -36,7 +36,7 @@ export default function Navigation() {
         <div className="flex items-center gap-4">
           <button 
             onClick={() => router.push("/dashboard")}
-            className="hidden sm:flex h-9 items-center justify-center rounded-lg px-4 bg-[#e56a4a] hover:bg-[#c24a2f] transition-all text-[#1a1a1a] text-sm font-bold shadow-[var(--shadow-soft)] hover:shadow-[var(--shadow-soft)]"
+            className="hidden sm:flex h-9 items-center justify-center rounded-lg px-4 bg-white hover:bg-white/85 transition-all text-[#1a1a1a] text-sm font-bold shadow-[var(--shadow-soft)] hover:shadow-[var(--shadow-soft)]"
           >
             Get Started
           </button>
@@ -63,7 +63,7 @@ export default function Navigation() {
             <a className="text-white/70 hover:text-white text-sm font-medium transition-colors" href="https://github.com/decolua/9router" target="_blank" rel="noopener noreferrer">GitHub</a>
             <button 
               onClick={() => router.push("/dashboard")}
-              className="h-9 rounded-lg bg-[#e56a4a] hover:bg-[#c24a2f] text-[#1a1a1a] text-sm font-bold"
+              className="h-9 rounded-lg bg-white hover:bg-white/85 text-[#1a1a1a] text-sm font-bold"
             >
               Get Started
             </button>

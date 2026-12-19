@@ -18,14 +18,14 @@ export default function Card({
     none: "",
     xs: "p-3",
     sm: "p-4",
-    md: "p-6",
-    lg: "p-8",
+    md: "p-5",
+    lg: "p-6",
   };
 
   return (
     <div
       className={cn(
-        "lg-surface rounded-[18px]",
+        "lg-surface rounded-2xl",
         elev && "lg-elevated",
         hover && "lg-interactive cursor-pointer",
         paddings[padding],

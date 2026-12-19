@@ -809,6 +809,12 @@ export function prepareClaudeRequest(body, provider = null, apiKey = null, conne
   // A tool loop's final tool results: cached now, so the next step reads them.
   markFinalToolResults(body);
 
+  // Anthropic allows at most 4 cache_control markers. The translated path
+  // anchors system (1h) + last tool (1h) + last assistant (5m) +
+  // final tool_result (5m) — exactly 4 — but a client body that arrived with
+  // its own markers must not push the total over budget.
+  if (countCacheControlBlocks(body) > 4) capCacheControlBlocks(body);
+
   // Apply cloaking for OAuth tokens (billing header + fake user ID)
   // session_id in user_id must match X-Claude-Code-Session-Id for fingerprint consistency
   if ((provider === "claude" || provider?.startsWith("anthropic-compatible")) && apiKey) {

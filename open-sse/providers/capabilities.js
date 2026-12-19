@@ -849,6 +849,20 @@ function getCatalogSource() {
   return globalThis.__9rCatalogSource || null;
 }
 
+// CloudPrice boot snapshot uses the same global-slot arrangement. Its limits
+// apply only where the hand-written tables still sit at the default floor.
+let cloudPriceSource = null;
+
+export function setCloudPriceSource(source) {
+  cloudPriceSource = source;
+  if (typeof globalThis !== "undefined") globalThis.__9rCloudPriceSource = source;
+}
+
+function getCloudPriceSource() {
+  if (typeof globalThis === "undefined") return cloudPriceSource;
+  return globalThis.__9rCloudPriceSource || null;
+}
+
 // The caps a user declared for a custom model use the same arrangement, for
 // the same reason: their reader touches the database, which the browser has no
 // access to.
@@ -886,8 +900,27 @@ function refine(base, catalogProvider, model, provider) {
 
     const limits = source.getLimits(catalogProvider, model);
     if (limits) {
-      if (limits.contextWindow > 0) result.contextWindow = limits.contextWindow;
-      if (limits.maxOutput > 0) result.maxOutput = limits.maxOutput;
+      // A hand-written table entry states the gateway's own limits and must
+      // win; the synced catalog only fills limits the tables left at the
+      // default floor. (Previously the catalog always overwrote, so a models.dev
+      // delta silently shrank/expanded a window the code had pinned per-model.)
+      if (limits.contextWindow > 0 && result.contextWindow === DEFAULT_CAPABILITIES.contextWindow) {
+        result.contextWindow = limits.contextWindow;
+      }
+      if (limits.maxOutput > 0 && result.maxOutput === DEFAULT_CAPABILITIES.maxOutput) {
+        result.maxOutput = limits.maxOutput;
+      }
+    }
+  }
+
+  // CloudPrice boot snapshot: fills limits the tables + models.dev catalog left
+  // at the default floor (e.g. a brand-new model with no table entry).
+  const cpSource = getCloudPriceSource();
+  if (cpSource && (result.contextWindow === DEFAULT_CAPABILITIES.contextWindow || result.maxOutput === DEFAULT_CAPABILITIES.maxOutput)) {
+    const cp = cpSource.getLimits(provider, model);
+    if (cp) {
+      if (cp.contextWindow > 0 && result.contextWindow === DEFAULT_CAPABILITIES.contextWindow) result.contextWindow = cp.contextWindow;
+      if (cp.maxOutput > 0 && result.maxOutput === DEFAULT_CAPABILITIES.maxOutput) result.maxOutput = cp.maxOutput;
     }
   }
 

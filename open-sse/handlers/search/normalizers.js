@@ -308,6 +308,21 @@ function normalizeGlmSearch(data, _query, _searchType) {
   return { results, totalResults: results.length };
 }
 
+function normalizeKenari(data, _query, _searchType) {
+  const now = new Date().toISOString();
+  const items = Array.isArray(data?.results) ? data.results : [];
+  const results = items.map((item, idx) =>
+    makeResult("kenari", {
+      title: item.title,
+      url: item.url,
+      snippet: item.content || "",
+      full_text: item.content,
+      text_format: "text",
+    }, idx, now)
+  );
+  return { results, totalResults: results.length };
+}
+
 const NORMALIZERS = {
   "serper": normalizeSerper,
   "brave-search": normalizeBrave,
@@ -324,6 +339,7 @@ const NORMALIZERS = {
   "tinyfish": normalizeTinyfish,
   "ollama-search": normalizeOllamaSearch,
   "glm": normalizeGlmSearch,
+  "kenari": normalizeKenari,
 };
 
 /**

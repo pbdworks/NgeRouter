@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import Card from "@/shared/components/Card";
 import { Button } from "@/shared/components";
 import PricingModal from "@/shared/components/PricingModal";
+import DisplayCurrencyCard from "@/shared/components/DisplayCurrencyCard";
 
 export default function PricingSettingsPage() {
   const router = useRouter();
@@ -157,6 +158,9 @@ export default function PricingSettingsPage() {
           <div className="text-text-muted">No pricing data available</div>
         )}
       </Card>
+
+      {/* Display Currency (ported from 9routerX) */}
+      <DisplayCurrencyCard />
 
       {/* Pricing Modal */}
       {showModal && (

@@ -228,6 +228,17 @@ export function setQuotaCache(connectionId, quotaEntry) {
  * @param {string|Date} date - ISO date string or Date object
  * @returns {string} Formatted countdown (e.g., "2d 5h 30m", "4h 40m", "15m") or "-"
  */
+/**
+ * Format an ISO date for display (e.g. plan expiry): "14 Jan 2027".
+ * Returns null for missing/invalid dates so callers can omit the line.
+ */
+export function formatPlanDate(date) {
+  if (!date) return null;
+  const d = typeof date === "string" ? new Date(date) : date;
+  if (!(d instanceof Date) || Number.isNaN(d.getTime())) return null;
+  return d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+}
+
 export function formatResetTime(date) {
   if (!date) return "-";
 
@@ -741,6 +752,26 @@ export function parseQuotaData(provider, data) {
               total: quota.total || 0,
               resetAt: quota.resetAt || null,
               remainingPercentage: quota.remainingPercentage,
+            });
+          });
+        }
+        break;
+
+      case "kenari":
+        // Balance (µIDR→Rp credit row) + subscription windows (used/total Rp,
+        // remainingPercentage from used_frac) + optional coupon credit row.
+        if (data.quotas) {
+          Object.entries(data.quotas).forEach(([name, quota]) => {
+            normalizedQuotas.push({
+              name: quota.name || name,
+              used: quota.used || 0,
+              total: quota.total || 0,
+              resetAt: quota.resetAt || null,
+              remainingPercentage: quota.remainingPercentage,
+              isCreditBalance: quota.isCreditBalance,
+              currency: quota.currency || "IDR",
+              unit: quota.unit,
+              recurring: quota.recurring,
             });
           });
         }

@@ -9,6 +9,10 @@ import {
 } from "../services/auth.js";
 import { handleAntigravityQuotaError, clearAntigravityStrikes } from "../services/antigravityQuota.js";
 import { getSettings } from "@/lib/localDb";
+import {
+  lookupSemanticCache, storeSemanticCache,
+} from "@/lib/db/repos/semanticCacheRepo.js";
+import { createSseReplayResponse, wrapStreamingResponseForCache } from "@/lib/semanticSse.js";
 import { getModelInfo, getComboModels } from "../services/model.js";
 import { handleChatCore } from "open-sse/handlers/chatCore.js";
 import { DEFAULT_HEADROOM_URL } from "@/lib/headroom/detect";
@@ -22,7 +26,7 @@ import { augmentModelsWithCapacityAdapter, withCapacityAdapterStripping, getActi
 import { handleBypassRequest } from "open-sse/utils/bypassHandler.js";
 import { HTTP_STATUS } from "open-sse/config/runtimeConfig.js";
 import { detectFormatByEndpoint } from "open-sse/translator/formats.js";
-import { resolveSessionIdentity } from "open-sse/utils/sessionManager.js";
+import { resolveSessionIdentity, extractClientSessionId } from "open-sse/utils/sessionManager.js";
 import * as log from "../utils/logger.js";
 import { updateProviderCredentials, checkAndRefreshToken } from "../services/tokenRefresh.js";
 import { getProjectIdForConnection } from "open-sse/services/projectId.js";
@@ -81,6 +85,11 @@ export async function handleChat(request, clientRawRequest = null) {
   }
   const session = resolveSessionIdentity({ headers: clientRawRequest?.headers, body });
   const sessionId = session?.sessionId || null;
+  // The semantic cache key must be deterministic across identical requests.
+  // resolveSessionIdentity generates a random per-request id when a client
+  // sends no session header; 9routerX hashes `ExtractSessionID(r)` (empty when
+  // absent) instead, so hash only a client-provided session id here.
+  const cacheSessionId = extractClientSessionId(clientRawRequest?.headers, body) || null;
 
   // Request summary is emitted as the unified "▶" line in chatCore (has fmt/thinking/account)
 
@@ -118,6 +127,80 @@ export async function handleChat(request, clientRawRequest = null) {
   const keyAccessDenied = await enforceKeyAccess(keyAccess, originalModel);
   if (keyAccessDenied) return keyAccessDenied;
 
+  // Semantic (exact-match) response cache — JSON and streaming (SSE) lanes.
+  // Runs after auth + key-access so a hit can never bypass authorization, and
+  // the key's id is part of the cache key (no cross-tenant reads).
+  const cacheOwnerId = keyAccess?.apiKeyId || apiKey || "local";
+  const isStreamingRequest = body?.stream === true;
+  const cacheRequestBody = isStreamingRequest ? { ...body, stream: false } : body;
+  const cacheEligible = settings.semanticCacheEnabled === true;
+  const semanticHit = cacheEligible
+    ? await lookupSemanticCache({
+        ownerId: cacheOwnerId, sessionId: cacheSessionId, requestBody: cacheRequestBody, settings,
+        streaming: isStreamingRequest,
+      }).catch(() => null)
+    : null;
+  if (semanticHit) {
+    const simScore = Number(semanticHit.similarity ?? semanticHit.score ?? 1);
+    log.info("CHAT", `Semantic cache HIT model=${originalModel} score=${simScore.toFixed(4)} lane=${isStreamingRequest ? "stream" : "json"}`);
+    const hitHeaders = {
+      "Content-Type": semanticHit.contentType || (isStreamingRequest ? "text/event-stream; charset=utf-8" : "application/json"),
+      "X-Cache": "HIT",
+      "X-Semantic-Similarity": simScore.toFixed(4),
+    };
+    if (isStreamingRequest) {
+      return createSseReplayResponse(semanticHit.body, {
+        status: semanticHit.statusCode || 200,
+        headers: hitHeaders,
+      });
+    }
+    return new Response(semanticHit.body, {
+      status: semanticHit.statusCode || 200,
+      headers: hitHeaders,
+    });
+  }
+  // Capture helper: store successful responses, fail-open.
+  // JSON is stored whole; SSE is tee'd so chunks keep flowing to the client
+  // while the aggregate payload is buffered for the streaming lane.
+  // ponytail: a non-stream request can still get an SSE response (SSE-only
+  // upstream aggregated by the gateway, body = JSON payload + `data: [DONE]`);
+  // store it raw in the JSON lane so identical retries hit byte-identically.
+  const captureSemantic = async (response) => {
+    if (!cacheEligible || !response?.ok) return response;
+    const ct = response.headers?.get("content-type") || "";
+    const isJson = ct.includes("application/json") || ct.includes("+json");
+    const isSse = ct.includes("text/event-stream");
+    if (!isStreamingRequest && (isJson || isSse)) {
+      try {
+        const text = await response.clone().text();
+        storeSemanticCache({
+          ownerId: cacheOwnerId, sessionId: cacheSessionId, requestBody: cacheRequestBody,
+          model: originalModel, provider: null,
+          statusCode: response.status, contentType: ct, responseBody: text, settings,
+        }).catch(() => {});
+      } catch { /* fail-open */ }
+      return response;
+    }
+    if (isStreamingRequest && isSse && response.body) {
+      const maxEntryBytes = Number(settings.semanticCacheMaxEntryBytes);
+      const limit = Number.isFinite(maxEntryBytes) && maxEntryBytes > 0
+        ? maxEntryBytes
+        : 512 * 1024;
+      return wrapStreamingResponseForCache(response, {
+        maxBytes: limit,
+        onComplete: async (text) => {
+          await storeSemanticCache({
+            ownerId: cacheOwnerId, sessionId: cacheSessionId, requestBody: cacheRequestBody,
+            model: originalModel, provider: null,
+            statusCode: response.status, contentType: ct, responseBody: text, settings,
+            streaming: true,
+          });
+        },
+      });
+    }
+    return response;
+  };
+
   const { model: modelStr, contextMarker } = compactModel
     ? stripModelContextMarker(compactModel)
     : { model: originalModel, contextMarker: originalMarker };
@@ -146,7 +229,7 @@ export async function handleChat(request, clientRawRequest = null) {
 
     if (comboStrategy === "fusion") {
       log.info("CHAT", `Combo "${modelStr}" with ${comboModels.length} models (strategy: fusion)`);
-      return handleFusionChat({
+      return captureSemantic(await handleFusionChat({
         body,
         models: comboModels,
         handleSingleModel: (b, m, isPanel) => {
@@ -161,13 +244,13 @@ export async function handleChat(request, clientRawRequest = null) {
         comboName: modelStr,
         judgeModel: comboStrategies[modelStr]?.judgeModel,
         tuning: comboStrategies[modelStr]?.fusionTuning,
-      });
+      }));
     }
 
     const comboStickyLimit = settings.comboStickyRoundRobinLimit;
     const comboCfg = comboStrategies[modelStr] || {};
     log.info("CHAT", `Combo "${modelStr}" with ${augmentedModels.length} models (strategy: ${comboStrategy}, sticky: ${comboStickyLimit})`);
-    return handleComboChat({
+    return captureSemantic(await handleComboChat({
       body,
       models: augmentedModels,
       handleSingleModel: withCapacityAdapterStripping(
@@ -190,7 +273,7 @@ export async function handleChat(request, clientRawRequest = null) {
             log,
           })
         : null,
-    });
+    }));
   }
 
   // Single model request — may still switch to a capacity-adapter model if the
@@ -199,7 +282,7 @@ export async function handleChat(request, clientRawRequest = null) {
   if (soloAugmented.length > 1) {
     const adapterAdded = soloAugmented.filter((m) => m !== modelStr);
     log.info("CHAT", `Capacity adapter for [${[...requiredCapabilities].join(",")}] on "${modelStr}" → trying ${soloAugmented.join(", ")}`);
-    return handleComboChat({
+    return captureSemantic(await handleComboChat({
       body,
       models: soloAugmented,
       handleSingleModel: withCapacityAdapterStripping(
@@ -209,10 +292,10 @@ export async function handleChat(request, clientRawRequest = null) {
       log,
       comboName: modelStr,
       comboStrategy: getActiveAdapterStrategy(requiredCapabilities, settings)
-    });
+    }));
   }
 
-  return handleSingleModelChat(body, modelStr, clientRawRequest, request, apiKey, contextMarker ? `${modelStr.slice(modelStr.indexOf("/") + 1)}[${contextMarker}]` : null);
+  return captureSemantic(await handleSingleModelChat(body, modelStr, clientRawRequest, request, apiKey, contextMarker ? `${modelStr.slice(modelStr.indexOf("/") + 1)}[${contextMarker}]` : null));
 }
 
 /**
@@ -262,7 +345,8 @@ async function handleSingleModelChat(body, modelStr, clientRawRequest = null, re
       const nestedSession = resolveSessionIdentity({ headers: clientRawRequest?.headers, body });
       const nestedSessionId = nestedSession?.sessionId || null;
       log.info("CHAT", `Combo "${modelStr}" with ${augmentedModels.length} models (strategy: ${comboStrategy}, sticky: ${comboStickyLimit})`);
-      return handleComboChat({
+      // No capture here: handleChat already wraps this call in captureSemantic.
+      return await handleComboChat({
         body,
         models: augmentedModels,
         handleSingleModel: withCapacityAdapterStripping(

@@ -3,7 +3,7 @@
 // pre-change safety backup in migrate.js: when the stored version is lower,
 // one lightweight DB backup is taken before applying schema changes. Forgetting
 // to bump only skips that backup — it does NOT break the additive auto-sync.
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 
 export const PRAGMA_SQL = `
 PRAGMA journal_mode = WAL;
@@ -106,6 +106,38 @@ export const TABLES = {
       updatedAt: "TEXT NOT NULL",
     },
     indexes: ["CREATE INDEX IF NOT EXISTS idx_combo_name ON combos(name)"],
+  },
+  // Local exact-match response cache (9routerX semanticcache port).
+  // keyHash = sha256(ownerId + "\0" + sessionId + "\0" + canonical request JSON).
+  // Response body stored as TEXT (JSON string); streaming responses never stored.
+  semanticCacheEntries: {
+    columns: {
+      keyHash: "TEXT PRIMARY KEY",
+      ownerId: "TEXT NOT NULL",
+      sessionId: "TEXT",
+      model: "TEXT",
+      provider: "TEXT",
+      statusCode: "INTEGER DEFAULT 200",
+      contentType: "TEXT",
+      responseBody: "TEXT NOT NULL",
+      byteSize: "INTEGER DEFAULT 0",
+      createdAt: "TEXT NOT NULL",
+      expiresAt: "TEXT NOT NULL",
+      lastAccessedAt: "TEXT NOT NULL",
+    },
+    indexes: [
+      "CREATE INDEX IF NOT EXISTS idx_sce_expires ON semanticCacheEntries(expiresAt)",
+      "CREATE INDEX IF NOT EXISTS idx_sce_created ON semanticCacheEntries(createdAt DESC)",
+      "CREATE INDEX IF NOT EXISTS idx_sce_owner ON semanticCacheEntries(ownerId)",
+    ],
+  },
+  // CloudPrice model/pricing snapshot fetched once at boot (no polling).
+  cloudPriceCache: {
+    columns: {
+      id: "TEXT PRIMARY KEY",
+      data: "TEXT NOT NULL",
+      fetchedAt: "TEXT NOT NULL",
+    },
   },
   kv: {
     columns: {

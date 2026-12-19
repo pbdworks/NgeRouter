@@ -19,15 +19,12 @@ const VISIBLE_MEDIA_KINDS = ["embedding", "image", "video", "tts", "stt", "syste
 const COMBINED_WEB_ITEM = { id: "web", label: "Web Fetch & Search", icon: "travel_explore", href: "/dashboard/media-providers/web" };
 
 const navItems = [
-  { href: "/dashboard/endpoint", label: "Endpoint & Key", icon: "api" },
-  { href: "/dashboard/providers", label: "Providers", icon: "dns" },
-  // { href: "/dashboard/basic-chat", label: "Basic Chat", icon: "chat" }, // Hidden
-  { href: "/dashboard/combos", label: "Combo & Vision Adapter", icon: "layers" },
+  { href: "/dashboard", label: "Ikhtisar", icon: "dashboard" },
+  { href: "/dashboard/model-list", label: "Model List", icon: "layers" },
   { href: "/dashboard/usage", label: "Usage", icon: "bar_chart" },
-  { href: "/dashboard/quota", label: "Quota Tracker", icon: "data_usage" },
-  { href: "/dashboard/token-saver", label: "Token Saver", icon: "savings" },
-  // { href: "/dashboard/pxpipe", label: "PXPIPE", icon: "image" },
-  { href: "/dashboard/cli-tools", label: "CLI Tools", icon: "terminal" },
+  { href: "/dashboard/endpoint", label: "API Keys", icon: "vpn_key" },
+  { href: "/dashboard/combos", label: "Route", icon: "route" },
+  { href: "/dashboard/providers", label: "Provider", icon: "dns" },
 ];
 
 const debugItems = [
@@ -36,6 +33,10 @@ const debugItems = [
 ];
 
 const systemItems = [
+  { href: "/dashboard/cli-tools", label: "CLI Tools", icon: "terminal" },
+  { href: "/dashboard/quota", label: "Quota Tracker", icon: "data_usage" },
+  { href: "/dashboard/token-saver", label: "Token Saver", icon: "savings" },
+  { href: "/dashboard/cache", label: "Semantic Cache", icon: "history" },
   { href: "/dashboard/proxy-pools", label: "Proxy Pools", icon: "lan" },
   { href: "/dashboard/skills", label: "Skills", icon: "extension" },
 ];
@@ -71,8 +72,8 @@ export default function Sidebar({ onClose }) {
   }, []);
 
   const isActive = (href) => {
-    if (href === "/dashboard/endpoint") {
-      return pathname === "/dashboard" || pathname.startsWith("/dashboard/endpoint");
+    if (href === "/dashboard") {
+      return pathname === "/dashboard";
     }
     return pathname.startsWith(href);
   };
@@ -111,25 +112,18 @@ export default function Sidebar({ onClose }) {
 
   return (
     <>
-      <aside aria-label="Sidebar" className="flex w-72 flex-col lg-glass-strong lg-pane rounded-[28px] overflow-hidden transition-colors duration-300 h-full">
-        {/* Traffic lights */}
-        <div className="flex items-center gap-2 px-5 pt-4 pb-1.5">
-          <div className="w-3 h-3 rounded-full bg-[#FF5F56]" />
-          <div className="w-3 h-3 rounded-full bg-[#FFBD2E]" />
-          <div className="w-3 h-3 rounded-full bg-[#27C93F]" />
-        </div>
-
+      <aside aria-label="Sidebar" className="flex w-[252px] flex-col lg-glass-strong lg-pane rounded-[18px] overflow-hidden transition-colors duration-300 h-full">
         {/* Logo */}
-        <div className="px-5 py-3 flex flex-col gap-2">
-          <Link href="/dashboard" className="flex items-center gap-3">
-            <div className="flex items-center justify-center size-9 rounded-[12px] bg-gradient-to-br from-brand-500 to-brand-700 ring-1 ring-black/5 dark:ring-white/10">
-              <span className="material-symbols-outlined text-white text-[20px]">hub</span>
+        <div className="px-4 pt-4 pb-2 flex flex-col gap-2">
+          <Link href="/dashboard" className="flex items-center gap-2.5">
+            <div className="flex items-center justify-center size-[22px] rounded-md bg-white text-black ring-1 ring-black/10 dark:ring-white/20">
+              <span className="material-symbols-outlined text-[13px]">hub</span>
             </div>
-            <div className="flex flex-col">
-              <h1 className="text-lg font-semibold tracking-tight text-text-main">
+            <div className="flex flex-col min-w-0">
+              <h1 className="text-[13.5px] font-semibold tracking-tight text-text-main leading-tight truncate">
                 {APP_CONFIG.name}
               </h1>
-              <span className="text-xs text-text-muted">v{APP_CONFIG.version}</span>
+              <span className="text-[11px] text-text-muted leading-tight">v{APP_CONFIG.version}</span>
             </div>
           </Link>
           {updateInfo && (
@@ -159,16 +153,15 @@ export default function Sidebar({ onClose }) {
         </div>
 
         {/* Navigation */}
-        <nav aria-label="Main navigation" className="flex-1 px-3 py-1 space-y-0.5 overflow-y-auto custom-scrollbar">
+        <nav aria-label="Main navigation" className="flex-1 px-2.5 py-1 space-y-0.5 overflow-y-auto custom-scrollbar">
           {navItems.map((item) => (
             <Link
               key={item.href}
               href={item.href}
-
               aria-current={isActive(item.href) ? "page" : undefined}
               onClick={onClose}
               className={cn(
-                "lg-nav-item flex items-center gap-2.5 px-3 py-1 rounded-full transition-all group",
+                "lg-nav-item flex items-center gap-2.5 px-2.5 py-[7px] rounded-lg transition-all group",
                 isActive(item.href)
                   ? "lg-nav-active text-text-main"
                   : "text-text-muted hover:text-text-main"
@@ -176,8 +169,8 @@ export default function Sidebar({ onClose }) {
             >
               <span
                 className={cn(
-                  "material-symbols-outlined text-[12px]",
-                  isActive(item.href) ? "fill-1" : "group-hover:text-primary transition-colors"
+                  "material-symbols-outlined text-[16px]",
+                  isActive(item.href) ? "fill-1" : "group-hover:text-text-main transition-colors"
                 )}
               >
                 {item.icon}
@@ -188,7 +181,7 @@ export default function Sidebar({ onClose }) {
 
           {/* System section */}
           <div className="pt-4 mt-2 space-y-0.5">
-            <p className="px-3 text-[11px] font-semibold text-text-muted uppercase tracking-wider mb-1.5">
+            <p className="px-2.5 text-[10px] font-semibold text-text-muted uppercase tracking-[0.12em] mb-1.5">
               System
             </p>
 
@@ -199,13 +192,13 @@ export default function Sidebar({ onClose }) {
               aria-controls="media-providers-subnav"
               onClick={() => setMediaOpen((v) => !v)}
               className={cn(
-                "w-full lg-nav-item flex items-center gap-2.5 px-3 py-1 rounded-full transition-all group",
+                "w-full lg-nav-item flex items-center gap-2.5 px-2.5 py-[7px] rounded-lg transition-all group",
                 pathname.startsWith("/dashboard/media-providers")
                   ? "lg-nav-active text-text-main"
                   : "text-text-muted hover:text-text-main"
               )}
             >
-              <span className="material-symbols-outlined text-[12px]">perm_media</span>
+              <span className="material-symbols-outlined text-[16px]">perm_media</span>
               <span className="text-[13px] font-medium flex-1 text-left">Media Providers</span>
               <span className="material-symbols-outlined text-[10px] transition-transform" style={{ transform: mediaOpen ? "rotate(180deg)" : "rotate(0deg)" }}>
                 expand_more
@@ -219,13 +212,13 @@ export default function Sidebar({ onClose }) {
                     href={`/dashboard/media-providers/${kind.id}`}
                     onClick={onClose}
                     className={cn(
-                      "lg-nav-item flex items-center gap-2 px-3.5 py-1 rounded-full transition-all group",
+                      "lg-nav-item flex items-center gap-2 px-2.5 py-[7px] rounded-lg transition-all group",
                       pathname.startsWith(`/dashboard/media-providers/${kind.id}`)
                         ? "lg-nav-active text-text-main"
                         : "text-text-muted hover:text-text-main"
                     )}
                   >
-                    <span className="material-symbols-outlined text-[11px]">{kind.icon}</span>
+                    <span className="material-symbols-outlined text-[14px]">{kind.icon}</span>
                     <span className="text-[13px]">{kind.label}</span>
                   </Link>
                 ))}
@@ -234,13 +227,13 @@ export default function Sidebar({ onClose }) {
                   href={COMBINED_WEB_ITEM.href}
                   onClick={onClose}
                   className={cn(
-                    "lg-nav-item flex items-center gap-2 px-3.5 py-1 rounded-full transition-all group",
+                    "lg-nav-item flex items-center gap-2 px-2.5 py-[7px] rounded-lg transition-all group",
                     pathname.startsWith(COMBINED_WEB_ITEM.href)
                       ? "lg-nav-active text-text-main"
                       : "text-text-muted hover:text-text-main"
                   )}
                 >
-                  <span className="material-symbols-outlined text-[11px]">{COMBINED_WEB_ITEM.icon}</span>
+                  <span className="material-symbols-outlined text-[14px]">{COMBINED_WEB_ITEM.icon}</span>
                   <span className="text-[13px]">{COMBINED_WEB_ITEM.label}</span>
                 </Link>
               </div>
@@ -250,11 +243,10 @@ export default function Sidebar({ onClose }) {
               <Link
                 key={item.href}
                 href={item.href}
-
                 aria-current={isActive(item.href) ? "page" : undefined}
                 onClick={onClose}
                 className={cn(
-                  "lg-nav-item flex items-center gap-2.5 px-3 py-1 rounded-full transition-all group",
+                  "lg-nav-item flex items-center gap-2.5 px-2.5 py-[7px] rounded-lg transition-all group",
                   isActive(item.href)
                     ? "lg-nav-active text-text-main"
                     : "text-text-muted hover:text-text-main"
@@ -262,8 +254,8 @@ export default function Sidebar({ onClose }) {
               >
                 <span
                   className={cn(
-                    "material-symbols-outlined text-[12px]",
-                    isActive(item.href) ? "fill-1" : "group-hover:text-primary transition-colors"
+                    "material-symbols-outlined text-[16px]",
+                    isActive(item.href) ? "fill-1" : "group-hover:text-text-main transition-colors"
                   )}
                 >
                   {item.icon}
@@ -272,18 +264,17 @@ export default function Sidebar({ onClose }) {
               </Link>
             ))}
 
-            {/* Debug items (inside System section, before Settings) */}
+            {/* Debug items */}
             {debugItems.map((item) => {
               const show = item.href !== "/dashboard/translator" || enableTranslator;
               return show ? (
                 <Link
                   key={item.href}
                   href={item.href}
-
                   aria-current={isActive(item.href) ? "page" : undefined}
                   onClick={onClose}
                   className={cn(
-                    "lg-nav-item flex items-center gap-2.5 px-3 py-1 rounded-full transition-all group",
+                    "lg-nav-item flex items-center gap-2.5 px-2.5 py-[7px] rounded-lg transition-all group",
                     isActive(item.href)
                       ? "lg-nav-active text-text-main"
                       : "text-text-muted hover:text-text-main"
@@ -291,8 +282,8 @@ export default function Sidebar({ onClose }) {
                 >
                   <span
                     className={cn(
-                      "material-symbols-outlined text-[12px]",
-                      isActive(item.href) ? "fill-1" : "group-hover:text-primary transition-colors"
+                      "material-symbols-outlined text-[16px]",
+                      isActive(item.href) ? "fill-1" : "group-hover:text-text-main transition-colors"
                     )}
                   >
                     {item.icon}
@@ -302,67 +293,33 @@ export default function Sidebar({ onClose }) {
               ) : null;
             })}
 
-            {/* Remote */}
-            <a
-              href="https://9remote.cc"
-              target="_blank"
-              rel="noreferrer"
-              onClick={onClose}
-              className={cn(
-                "lg-nav-item flex items-center gap-3 px-3 py-1.5 rounded-full transition-all group w-full",
-                "text-text-muted hover:text-text-main"
-              )}
-            >
-              <span className="material-symbols-outlined text-[12px] group-hover:text-primary transition-colors">
-                computer
-              </span>
-              <span className="text-[13px] font-medium">9Remote</span>
-              <span className="ml-auto text-[10px] font-semibold px-1.5 py-0.5 rounded-[3px] bg-orange-500/15 text-orange-700 dark:text-orange-300">
-                HOT
-              </span>
-            </a>
-
-            {/* 9English */}
-            <a
-              href="https://9english.net/"
-              target="_blank"
-              rel="noreferrer"
-              onClick={onClose}
-              className={cn(
-                "lg-nav-item flex items-center gap-3 px-3 py-1.5 rounded-full transition-all group w-full",
-                "text-text-muted hover:text-text-main"
-              )}
-            >
-              <span className="material-symbols-outlined text-[12px] group-hover:text-primary transition-colors">
-                translate
-              </span>
-              <span className="text-[13px] font-medium">9English</span>
-            </a>
-
-            {/* Settings */}
-            <Link
-              href="/dashboard/profile"
-              aria-current={isActive("/dashboard/profile") ? "page" : undefined}
-              onClick={onClose}
-              className={cn(
-                "lg-nav-item flex items-center gap-2.5 px-3 py-1 rounded-full transition-all group",
-                isActive("/dashboard/profile")
-                  ? "lg-nav-active text-text-main"
-                  : "text-text-muted hover:text-text-main"
-              )}
-            >
-              <span
-                className={cn(
-                  "material-symbols-outlined text-[12px]",
-                  isActive("/dashboard/profile") ? "fill-1" : "group-hover:text-primary transition-colors"
-                )}
-              >
-                settings
-              </span>
-              <span className="text-[13px] font-medium">Settings</span>
-            </Link>
           </div>
         </nav>
+
+        {/* Footer — Settings */}
+        <div className="px-2.5 pb-3 pt-1 shrink-0 border-t border-border-subtle">
+          <Link
+            href="/dashboard/profile"
+            aria-current={isActive("/dashboard/profile") ? "page" : undefined}
+            onClick={onClose}
+            className={cn(
+              "lg-nav-item flex items-center gap-2.5 px-2.5 py-[7px] rounded-lg transition-all group",
+              isActive("/dashboard/profile")
+                ? "lg-nav-active text-text-main"
+                : "text-text-muted hover:text-text-main"
+            )}
+          >
+            <span
+              className={cn(
+                "material-symbols-outlined text-[16px]",
+                isActive("/dashboard/profile") ? "fill-1" : "group-hover:text-text-main transition-colors"
+              )}
+            >
+              settings
+            </span>
+            <span className="text-[13px] font-medium">Settings</span>
+          </Link>
+        </div>
 
       </aside>
 
@@ -372,7 +329,7 @@ export default function Sidebar({ onClose }) {
         isOpen={showUpdateModal}
         onClose={() => setShowUpdateModal(false)}
         onConfirm={handleUpdate}
-        title="Update 9Router"
+        title="Update pbd.router"
         message={`Show install command for v${updateInfo?.latestVersion || ""}? You can copy it and shutdown to install manually.`}
         confirmText="Show Command"
         cancelText="Cancel"
@@ -429,7 +386,7 @@ function ManualUpdatePanel({ latestVersion, installCmd, copied, onCopyAndShutdow
           <span aria-hidden="true" className="material-symbols-outlined text-[24px]">content_copy</span>
         </div>
         <div>
-          <h2 className="text-lg font-semibold">Update 9Router{latestVersion ? ` to v${latestVersion}` : ""}</h2>
+          <h2 className="text-lg font-semibold">Update pbd.router{latestVersion ? ` ke v${latestVersion}` : ""}</h2>
           <p className="text-xs text-text-muted">
             {isDisconnected
               ? "Server stopped. Paste the command into a terminal to install."
@@ -448,7 +405,7 @@ function ManualUpdatePanel({ latestVersion, installCmd, copied, onCopyAndShutdow
       <ol className="text-xs text-text-muted space-y-1 list-decimal list-inside mb-4">
         <li>Click <strong>Copy & Shutdown</strong> below.</li>
         <li>Paste the command into your terminal and press Enter.</li>
-        <li>Run <code className="px-1 rounded bg-surface-2 text-green-700 dark:text-green-400">9router</code> again after install.</li>
+        <li>Jalankan <code className="px-1 rounded bg-surface-2 text-green-700 dark:text-green-400">9router</code> lagi setelah install selesai.</li>
       </ol>
 
       {isDisconnected ? (

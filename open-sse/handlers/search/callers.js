@@ -463,6 +463,23 @@ function buildGlmSearchRequest(config, params) {
   };
 }
 
+// ── Kenari web search ───────────────────────────────────────────────────
+// POST https://kenari.id/v1/web/search { query, max_results }
+// Response: { results: [{ title, url, content }], id, cost_micro_idr }
+function buildKenariSearchRequest(config, params) {
+  return {
+    url: resolveBaseUrl(config, params),
+    init: {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...(params.token ? { Authorization: `Bearer ${params.token}` } : {}),
+      },
+      body: JSON.stringify({ query: params.query, max_results: params.maxResults }),
+    },
+  };
+}
+
 // ── Dispatcher ──────────────────────────────────────────────────────────
 
 const BUILDERS = {
@@ -481,6 +498,7 @@ const BUILDERS = {
   "tinyfish": buildTinyfishRequest,
   "ollama-search": buildOllamaSearchRequest,
   "glm": buildGlmSearchRequest,
+  "kenari": buildKenariSearchRequest,
 };
 
 /**

@@ -53,6 +53,7 @@ const STRATEGY_OPTIONS = [
   { value: "round-robin", label: "Round Robin — rotate" },
   { value: "smart", label: "Smart Router — System One" },
   { value: "fusion", label: "Fusion — panel + judge" },
+  { value: "cache-optimized", label: "Cache-Optimized — rendezvous affinity" },
 ];
 
 function getPolicyBadgeLabel(strategy = {}) {
@@ -281,8 +282,8 @@ export default function CombosPage() {
   const handleDelete = async (id) => {
     const combo = combos.find((c) => c.id === id);
     setConfirmState({
-      title: "Delete Combo",
-      message: combo ? `${translate("Delete combo")} "${combo.name}"?` : translate("Delete this combo?"),
+      title: "Hapus Route",
+      message: combo ? `Hapus route "${combo.name}"?` : "Hapus route ini?",
       onConfirm: async () => {
         setConfirmState((prev) => prev ? { ...prev, loading: true } : null);
         try {
@@ -307,7 +308,7 @@ export default function CombosPage() {
     if (selectedCombos.length === 0) return;
     const count = selectedCombos.length;
     setConfirmState({
-      title: "Delete Selected Combos",
+      title: "Hapus Route Terpilih",
       message: `${translate("Delete")} ${count} ${translate(count === 1 ? "selected combo" : "selected combos")}? ${translate("This cannot be undone.")}`,
       confirmText: "Delete",
       variant: "danger",
@@ -394,8 +395,9 @@ export default function CombosPage() {
       {/* Header */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0">
+          <h1 className="text-xl font-semibold tracking-tight">Route</h1>
           <p className="text-sm text-text-muted">
-            Group models under one name, then pick a strategy per combo.
+            Kelompokkan model di bawah satu nama route, lalu pilih strategi per route.
           </p>
           <details className="relative mt-2">
             <summary className="inline-flex cursor-pointer list-none items-center gap-1 rounded-full px-2 py-1 text-xs text-text-muted transition-colors hover:bg-surface-2 hover:text-text-main marker:content-none">
@@ -412,7 +414,7 @@ export default function CombosPage() {
             </div>
           </details>
           <p className="hidden text-xs text-text-muted mt-3 max-w-2xl">
-            <span className="font-medium text-text-main">Cursor / Claude Default</span> create combos named exactly like those clients&apos; model IDs (e.g. <code className="font-mono">composer-2.5</code>, <code className="font-mono">opus</code>), seeded with the matching <code className="font-mono">cu/…</code> or <code className="font-mono">cc/…</code> route so traffic can hit 9router without the prefix.
+            <span className="font-medium text-text-main">Cursor / Claude Default</span> create combos named exactly like those clients&apos; model IDs (e.g. <code className="font-mono">composer-2.5</code>, <code className="font-mono">opus</code>), seeded with the matching <code className="font-mono">cu/…</code> or <code className="font-mono">cc/…</code> route so traffic can hit pbd.router without the prefix.
             {" "}Note: Cursor IDE itself often blocks built-in Composer / Grok from Override OpenAI Base URL (&quot;model does not support custom API&quot;); add them via Cursor&apos;s <span className="font-medium text-text-main">Add Custom Model</span> using the combo name, or pick a model Cursor allows through the custom endpoint.
           </p>
         </div>
@@ -425,8 +427,8 @@ export default function CombosPage() {
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search combos…"
-              aria-label="Search combos"
+              placeholder="Cari route…"
+              aria-label="Cari route"
               className="h-9 w-full rounded-full pl-9 pr-9 text-sm text-text-main lg-inset transition-all duration-150 ease-out placeholder:text-text-muted/70 focus:border-brand-500/40 focus:outline-none focus:ring-2 focus:ring-brand-500/30"
             />
             {searchQuery && (
@@ -441,7 +443,7 @@ export default function CombosPage() {
             )}
           </div>
           <Button icon="add" onClick={() => setShowCreateModal(true)} className="w-full sm:w-64 whitespace-nowrap">
-            Create Combo
+            Buat Route
           </Button>
           <div className="hidden">
             <Button
@@ -477,10 +479,10 @@ export default function CombosPage() {
             <div className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-primary/10 text-primary mb-4">
               <span className="material-symbols-outlined text-[32px]">layers</span>
             </div>
-            <p className="text-text-main font-medium mb-1">No combos yet</p>
-            <p className="text-sm text-text-muted mb-4">Create model combos with fallback support</p>
+            <p className="text-text-main font-medium mb-1">Belum ada route</p>
+            <p className="text-sm text-text-muted mb-4">Buat route model dengan dukungan fallback</p>
             <Button icon="add" onClick={() => setShowCreateModal(true)} className="w-full sm:w-auto">
-              Create Combo
+              Buat Route
             </Button>
           </div>
         </Card>
@@ -559,7 +561,7 @@ export default function CombosPage() {
                 return (
                   <Card>
                     <div className="text-center py-10">
-                      <p className="text-text-main font-medium mb-1">{translate("No combos match")} “{searchQuery.trim()}”</p>
+                      <p className="text-text-main font-medium mb-1">Tidak ada route yang cocok dengan “{searchQuery.trim()}”</p>
                       <p className="text-sm text-text-muted mb-4">{translate("Try a shorter query, or clear the search to see all")} {combos.length} {translate("combos.")}</p>
                       <Button variant="secondary" onClick={() => setSearchQuery("")}>
                         Clear search
@@ -1293,7 +1295,7 @@ function ComboFormModal({ isOpen, combo, onClose, onSave, activeProviders, kindF
       <Modal
         isOpen={isOpen}
         onClose={onClose}
-        title={isEdit ? "Edit Combo" : "Create Combo"}
+        title={isEdit ? "Edit Route" : "Buat Route"}
       >
         <div className="flex flex-col gap-3">
           {/* Name */}

@@ -8,15 +8,15 @@ export default function HeroSection() {
       
       <div className="relative z-10 max-w-4xl w-full text-center flex flex-col items-center gap-8">
         {/* Version badge */}
-        <div className="inline-flex items-center gap-2 rounded-full border border-[#3a3a3a] bg-[#262626]/50 px-3 py-1 text-xs font-medium text-[#e56a4a]">
-          <span className="flex h-2 w-2 rounded-full bg-[#e56a4a] animate-pulse"></span>
+        <div className="inline-flex items-center gap-2 rounded-full border border-[#3a3a3a] bg-[#262626]/50 px-3 py-1 text-xs font-medium text-white">
+          <span className="flex h-2 w-2 rounded-full bg-white animate-pulse"></span>
           v1.0 is now live
         </div>
 
         {/* Main heading */}
         <h1 className="text-5xl md:text-7xl font-semibold leading-[1.1] tracking-tight">
           One Endpoint for <br/>
-          <span className="text-[#e56a4a]">All AI Providers</span>
+          <span className="text-white">All AI Providers</span>
         </h1>
 
         {/* Description */}
@@ -26,7 +26,7 @@ export default function HeroSection() {
 
         {/* CTA Buttons */}
         <div className="flex flex-wrap items-center justify-center gap-4 w-full">
-          <button className="h-12 px-8 rounded-lg bg-[#e56a4a] hover:bg-[#c24a2f] text-white text-base font-bold transition-all shadow-[var(--shadow-soft)] flex items-center gap-2">
+          <button className="h-12 px-8 rounded-lg bg-white hover:bg-white/85 text-black text-base font-bold transition-all shadow-[var(--shadow-soft)] flex items-center gap-2">
             <span className="material-symbols-outlined">rocket_launch</span>
             Get Started
           </button>

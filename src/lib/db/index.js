@@ -69,6 +69,18 @@ export {
   saveRequestDetail, getRequestDetails, getRequestDetailById, getDistinctProviders,
 } from "./repos/requestDetailsRepo.js";
 
+// Semantic cache
+export {
+  lookupSemanticCache, storeSemanticCache, listSemanticCacheEntries,
+  deleteSemanticCacheEntry, clearSemanticCache, getSemanticCacheStats,
+  buildCacheKey, canonicalJson,
+} from "./repos/semanticCacheRepo.js";
+
+// CloudPrice snapshot
+export {
+  getCloudPriceSnapshot, saveCloudPriceSnapshot, clearCloudPriceSnapshot,
+} from "./repos/cloudPriceRepo.js";
+
 // Export/import full DB
 export async function exportDb() {
   const db = await getAdapter();

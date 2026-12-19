@@ -57,4 +57,13 @@ export const FILTERS = {
       .sort((a, b) => String(a.id).localeCompare(String(b.id))),
 
   "nous-free": normalizeNousFreeModels,
+
+  // Kenari live catalogue: GET /v1/models is public and mixes chat with
+  // image/tts/music/video models — keep only chat-capable ids
+  // (protocols include openai-chat), preserving context_length.
+  kenari: (models) =>
+    (Array.isArray(models) ? models : [])
+      .filter((m) => typeof m?.id === "string" && (m.protocols || []).includes("openai-chat"))
+      .map((m) => ({ id: m.id, name: m.name || m.id, contextLength: m.context_length || undefined }))
+      .sort((a, b) => String(a.id).localeCompare(String(b.id))),
 };

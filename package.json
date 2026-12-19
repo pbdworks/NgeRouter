@@ -1,7 +1,7 @@
 {
-  "name": "9router-app",
-  "version": "0.6.3",
-  "description": "9Router web dashboard",
+  "name": "pbd-router-app",
+  "version": "0.6.4",
+  "description": "pbd.router web dashboard",
   "private": true,
   "engines": {
     "node": ">=20.18.1"
@@ -78,5 +78,9 @@
     "@typescript-eslint/typescript-estree": {
       "minimatch": "^11.0.12"
     }
+  },
+  "allowScripts": {
+    "onnxruntime-node@1.30.0": true,
+    "protobufjs@7.6.6": true
   }
 }

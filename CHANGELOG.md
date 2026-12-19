@@ -1,3 +1,13 @@
+# v0.6.4 (2026-12-20)
+
+## Features
+- **Kenari**: native `kenari`/`kn` provider — chat, embedding, image, TTS, STT, video, web fetch/search, quota tracker with plan name & expiry.
+- **Semantic Cache**: local exact-match cache (JSON + SSE replay), dedicated page under System (`/dashboard/cache`), manual `POST /api/cache`, persisted hit/store counters.
+- **CloudPrice**: boot-only pricing snapshot (models + litellm prices, no polling) with manual refresh in Settings.
+- **Currency**: display in USD/IDR (and other codes) via `displayCurrency`, internal pricing stays USD.
+- **Redesign**: NgeProject-inspired obsidian/white theme, Inter + JetBrains Mono, sidebar restructure (Ikhtisar, Model List, Usage, API Keys, Route, Provider, System), Usage rebuilt (Cost/Token/Request chart, Rincian, Aktifitas API), Ikhtisar heatmap + leaderboards, Model List & Route now include live catalogs (CommandCode etc.).
+- **Cost saved**: semantic-cache savings priced from cache read/write rates.
+
 # v0.6.3 (2026-12-15)
 
 ## Features

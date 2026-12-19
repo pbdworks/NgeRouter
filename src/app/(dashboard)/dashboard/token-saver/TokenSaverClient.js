@@ -245,6 +245,9 @@ export default function TokenSaverClient() {
   const [ponytailLevel, setPonytailLevel] = useState("full");
   const [promptSettings, setPromptSettings] = useState(null);
   const [reaAllowEnabled, setReaAllowEnabled] = useState(false);
+  const [semanticCacheEnabled, setSemanticCacheEnabled] = useState(false);
+  const [semanticCacheIgnoreSession, setSemanticCacheIgnoreSession] = useState(false);
+  const [semanticCacheNormalizeVolatile, setSemanticCacheNormalizeVolatile] = useState(true);
   const [pxpipeEnabled, setPxpipeEnabled] = useState(false);
   const [pxpipeMinChars, setPxpipeMinChars] = useState(25000);
   const [pxpipeStatus, setPxpipeStatus] = useState({
@@ -559,6 +562,51 @@ export default function TokenSaverClient() {
     patchSetting({ reaAllowEnabled: value });
   };
 
+  const handleSemanticCacheEnabled = async (value) => {
+    const previous = semanticCacheEnabled;
+    setSemanticCacheEnabled(value);
+    try {
+      const res = await fetch("/api/settings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ semanticCacheEnabled: value }),
+      });
+      if (!res.ok) setSemanticCacheEnabled(previous);
+    } catch {
+      setSemanticCacheEnabled(previous);
+    }
+  };
+
+  const handleSemanticCacheIgnoreSession = async (value) => {
+    const previous = semanticCacheIgnoreSession;
+    setSemanticCacheIgnoreSession(value);
+    try {
+      const res = await fetch("/api/settings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ semanticCacheIgnoreSession: value }),
+      });
+      if (!res.ok) setSemanticCacheIgnoreSession(previous);
+    } catch {
+      setSemanticCacheIgnoreSession(previous);
+    }
+  };
+
+  const handleSemanticCacheNormalizeVolatile = async (value) => {
+    const previous = semanticCacheNormalizeVolatile;
+    setSemanticCacheNormalizeVolatile(value);
+    try {
+      const res = await fetch("/api/settings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ semanticCacheNormalizeVolatile: value }),
+      });
+      if (!res.ok) setSemanticCacheNormalizeVolatile(previous);
+    } catch {
+      setSemanticCacheNormalizeVolatile(previous);
+    }
+  };
+
   const refreshPxpipeStatus = useCallback(async () => {
     setPxpipeStatus((s) => ({ ...s, loading: true }));
     try {
@@ -637,6 +685,9 @@ export default function TokenSaverClient() {
           setPonytailLevel(data.ponytailLevel || "full");
           setPromptSettings({ enabled: !!data.customPromptEnabled, ...data.customPromptConfig });
           setReaAllowEnabled(!!data.reaAllowEnabled);
+          setSemanticCacheEnabled(data.semanticCacheEnabled === true);
+          setSemanticCacheIgnoreSession(data.semanticCacheIgnoreSession === true);
+          setSemanticCacheNormalizeVolatile(data.semanticCacheNormalizeVolatile !== false);
           setPxpipeEnabled(!!data.pxpipeEnabled);
           if (typeof data.pxpipeMinChars === "number") setPxpipeMinChars(data.pxpipeMinChars);
           refreshHeadroomStatus();
@@ -1025,6 +1076,71 @@ export default function TokenSaverClient() {
           />
         </div>
         )}
+        <div className="flex items-center justify-between pt-4 mt-4 border-t border-border gap-4 flex-wrap">
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-3 flex-wrap">
+              <p className="font-medium">Semantic response cache</p>
+              <span
+                className={`text-xs px-2 py-0.5 rounded ${
+                  semanticCacheEnabled
+                    ? "bg-success/15 text-success"
+                    : "bg-surface-2 text-text-muted"
+                }`}
+              >
+                {semanticCacheEnabled ? "Enabled" : "Disabled"}
+              </span>
+              <a
+                href="/dashboard/usage?tab=cache"
+                className="text-xs text-primary underline hover:opacity-80"
+              >
+                Stats
+              </a>
+            </div>
+            <p className="text-sm text-text-muted mt-1">
+              Exact-match cache for JSON and streamed responses, scoped per API
+              key and session. The full request body is part of the key: an
+              identical retry returns the stored response; a follow-up in a
+              growing chat is a new request.
+            </p>
+          </div>
+          <Toggle
+            checked={semanticCacheEnabled}
+            onChange={() => handleSemanticCacheEnabled(!semanticCacheEnabled)}
+          />
+        </div>
+        {semanticCacheEnabled && (
+          <>
+            <div className="flex items-center justify-between pt-3 gap-4 flex-wrap">
+              <div className="min-w-0 flex-1">
+                <p className="font-medium">Ignore session in cache key</p>
+                <p className="text-sm text-text-muted mt-1">
+                  Clients that generate a fresh session id per request never hit
+                  a session-scoped key. Ignoring the session lets identical
+                  retries hit; entries stay scoped per API key.
+                </p>
+              </div>
+              <Toggle
+                checked={semanticCacheIgnoreSession}
+                onChange={() => handleSemanticCacheIgnoreSession(!semanticCacheIgnoreSession)}
+              />
+            </div>
+            <div className="flex items-center justify-between pt-3 gap-4 flex-wrap">
+              <div className="min-w-0 flex-1">
+                <p className="font-medium">Normalize volatile fields</p>
+                <p className="text-sm text-text-muted mt-1">
+                  Strip fields that never change the answer (stream flag,
+                  client metadata, per-message ids, prompt-cache routing keys)
+                  from the key. Model, history, tools and sampling params
+                  stay in the key.
+                </p>
+              </div>
+              <Toggle
+                checked={semanticCacheNormalizeVolatile}
+                onChange={() => handleSemanticCacheNormalizeVolatile(!semanticCacheNormalizeVolatile)}
+              />
+            </div>
+          </>
+        )}
       </Card>
 
       <Modal
@@ -1199,7 +1315,7 @@ export default function TokenSaverClient() {
               </Button>
               <p className="text-xs text-text-muted">
                 Installs the npm package <code className="font-mono">pxpipe-proxy</code> into
-                the 9Router data directory. May take a few minutes.
+                the pbd.router data directory. May take a few minutes.
               </p>
             </div>
           ) : (

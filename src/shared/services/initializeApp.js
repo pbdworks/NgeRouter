@@ -113,6 +113,13 @@ async function runHeavyStartup() {
       .catch((e) => console.log("[AutoPing] scheduler start failed:", e.message));
   }
 
+  // CloudPrice boot-only pricing/context snapshot (no polling; refetched on restart).
+  if (settings.cloudPriceEnabled !== false) {
+    import("@/shared/services/cloudPriceBoot.js")
+      .then(({ startCloudPriceBootFetch }) => startCloudPriceBootFetch())
+      .catch((e) => console.log("[CloudPrice] boot fetch start failed:", e.message));
+  }
+
   // Proactive OAuth token refresh (e.g. grok-cli ~6h TTL). Module is idempotent
   // and also started from custom-server.js when that entry is used.
   import("@/sse/services/backgroundTokenRefresh.js")

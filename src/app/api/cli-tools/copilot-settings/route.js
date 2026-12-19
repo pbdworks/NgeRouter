@@ -85,7 +85,7 @@ export async function POST(request) {
     const keyToUse = await resolveCliApiKey(apiKey);
 
     const newEntry = {
-      name: "9Router",
+      name: "pbd.router",
       vendor: "azure",
       apiKey: keyToUse,
       models: models.map((id) => ({
@@ -142,7 +142,7 @@ export async function DELETE() {
 
     return NextResponse.json({
       success: true,
-      message: "9Router removed from Copilot config",
+      message: "pbd.router removed from Copilot config",
     });
   } catch (error) {
     console.log("Error resetting copilot settings:", error);

@@ -1,5 +1,6 @@
 import { getAdapter } from "../driver.js";
 import { parseJson, stringifyJson } from "../helpers/jsonCol.js";
+import { normalizeDisplayCurrency } from "@/shared/utils/displayCurrency.js";
 
 const DEFAULT_MITM_ROUTER_BASE = "http://localhost:20128";
 const DEFAULT_HEADROOM_URL = process.env.HEADROOM_URL || "http://localhost:8787";
@@ -12,6 +13,7 @@ const DEFAULT_SETTINGS = {
   tailscaleEnabled: false,
   tailscaleUrl: "",
   stickyRoundRobinLimit: 3,
+  displayCurrency: { code: "USD", rates: {}, showBoth: false },
   providerStrategies: {},
   quotaVisibility: {},
   comboStrategy: "fallback",
@@ -69,6 +71,18 @@ const DEFAULT_SETTINGS = {
   pxpipeTimeoutMs: 15000,
   // Per-provider user header overrides applied at dispatch: { [providerId]: { headers: {..} } }
   providerOverrides: {},
+  // Local semantic (exact-match) response cache — ported from 9routerX.
+  // Disabled by default; non-streaming requests only in v1.
+  semanticCacheEnabled: false,
+  semanticCacheTTL: 1440, // minutes
+  semanticCacheMaxEntries: 1000,
+  semanticCacheMaxBytes: 67108864, // 64 MiB total budget
+  semanticCacheMaxEntryBytes: 524288, // 512 KiB per entry
+  semanticCacheSimilarityThreshold: 0.85, // cosine cutoff for similarity mode (exact hits score 1.0)
+  semanticCacheIgnoreSession: false, // drop session id from the key (stateless retries hit)
+  semanticCacheNormalizeVolatile: true, // strip volatile-only fields (metadata, ids) from the key
+  // CloudPrice pricing/context snapshot — fetched once per boot, never polled.
+  cloudPriceEnabled: true,
 };
 
 async function readRaw() {
@@ -103,6 +117,11 @@ export function mergeWithDefaults(raw) {
       }
     }
   }
+  // A stored displayCurrency is re-read through the same normalizer the API
+  // writes with, so a hand-edited row reaches the dashboard in usable shape.
+  if (Object.prototype.hasOwnProperty.call(raw || {}, "displayCurrency")) {
+    merged.displayCurrency = normalizeDisplayCurrency(raw.displayCurrency) || { ...DEFAULT_SETTINGS.displayCurrency };
+  }
   const config = merged.customPromptConfig;
   if (!Array.isArray(config?.presets)) {
     merged.customPromptConfig = legacyPromptConfig(merged.customPrompt);
@@ -127,6 +146,12 @@ export async function getSettings() {
 export async function updateSettings(updates) {
   const db = await getAdapter();
   let next;
+  // displayCurrency: an unusable payload clears the setting (stored as null so
+  // the stored row does not keep the previous currency — ported from 9routerX
+  // applyDisplayCurrencyUpdate).
+  if (Object.prototype.hasOwnProperty.call(updates, "displayCurrency")) {
+    updates = { ...updates, displayCurrency: normalizeDisplayCurrency(updates.displayCurrency) };
+  }
   db.transaction(function () {
     const row = db.get(`SELECT data FROM settings WHERE id = 1`);
     const current = row ? parseJson(row.data, {}) : {};

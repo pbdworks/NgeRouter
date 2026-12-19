@@ -46,14 +46,14 @@ export default function DonateModal({ isOpen, onClose }) {
         ref={modalRef}
         role="dialog"
         aria-modal="true"
-        aria-label="Support 9Router"
+        aria-label="Support pbd.router"
         tabIndex={-1}
         className="relative w-full lg-glass-strong rounded-[28px] lg-materialize max-w-3xl flex flex-col max-h-[85vh]"
       >
         <div className="flex items-center justify-between p-3 border-b border-border">
           <h2 className="text-lg font-semibold text-text-main flex items-center gap-2">
             <span className="material-symbols-outlined text-pink-500">volunteer_activism</span>
-            {data?.title || "Support 9Router"}
+            {data?.title || "Support pbd.router"}
           </h2>
           <button
             type="button"

@@ -1,60 +1,50 @@
-// Claude-inspired color palette for Endpoint Proxy
-// Light theme: Warm beige/cream tones
-// Dark theme: Deep charcoal/brown tones
-
+// pbd.router palette — NgeProject Obsidian Monochrome.
+// Accent is white #ffffff in dark mode, near-black in light mode (see globals.css).
 export const COLORS = {
-  // Primary - Warm Coral/Terracotta (Claude-like)
   primary: {
-    DEFAULT: "#D97757",
-    hover: "#C56243",
-    light: "#E8A58C",
-    dark: "#B0664D",
+    DEFAULT: "#ffffff",
+    hover: "#f0f2f5",
+    light: "#ffffff",
+    dark: "#09090b",
   },
-
-  // Light theme backgrounds
   light: {
-    bg: "#FBF9F6",
-    bgAlt: "#F5F1ED",
-    surface: "#FFFFFF",
-    sidebar: "rgba(246, 246, 246, 0.8)",
-    border: "rgba(0, 0, 0, 0.1)",
-    textMain: "#383733",
-    textMuted: "#75736E",
+    bg: "#f7f7f7",
+    bgAlt: "#ffffff",
+    surface: "#ffffff",
+    sidebar: "rgba(255, 255, 255, 0.8)",
+    border: "rgba(9, 9, 11, 0.1)",
+    textMain: "#09090b",
+    textMuted: "#71717a",
   },
-
-  // Dark theme backgrounds
   dark: {
-    bg: "#191918",
-    bgAlt: "#1F1F1E",
-    surface: "#242423",
-    sidebar: "rgba(30, 30, 30, 0.8)",
-    border: "rgba(255, 255, 255, 0.1)",
-    textMain: "#ECEBE8",
-    textMuted: "#9E9D99",
+    bg: "#07080a",
+    bgAlt: "#0c0d10",
+    surface: "#111216",
+    sidebar: "rgba(12, 13, 16, 0.8)",
+    border: "rgba(255, 255, 255, 0.13)",
+    textMain: "#ffffff",
+    textMuted: "#a1a7b3",
   },
-
-  // Status colors
   status: {
-    success: "#22C55E",
+    success: "#34C77B",
     successLight: "#DCFCE7",
     successDark: "#166534",
-    warning: "#F59E0B",
+    warning: "#E5A93C",
     warningLight: "#FEF3C7",
     warningDark: "#92400E",
     error: "#EF4444",
     errorLight: "#FEE2E2",
     errorDark: "#991B1B",
-    info: "#3B82F6",
+    info: "#58A6FF",
     infoLight: "#DBEAFE",
     infoDark: "#1E40AF",
   },
 };
 
-// CSS Variables mapping for Tailwind
 export const CSS_VARIABLES = {
   light: {
-    "--color-primary": COLORS.primary.DEFAULT,
-    "--color-primary-hover": COLORS.primary.hover,
+    "--color-primary": "#09090b",
+    "--color-primary-hover": "#27272a",
     "--color-bg": COLORS.light.bg,
     "--color-bg-alt": COLORS.light.bgAlt,
     "--color-surface": COLORS.light.surface,
@@ -64,8 +54,8 @@ export const CSS_VARIABLES = {
     "--color-text-muted": COLORS.light.textMuted,
   },
   dark: {
-    "--color-primary": COLORS.primary.DEFAULT,
-    "--color-primary-hover": COLORS.primary.hover,
+    "--color-primary": "#ffffff",
+    "--color-primary-hover": "#f0f2f5",
     "--color-bg": COLORS.dark.bg,
     "--color-bg-alt": COLORS.dark.bgAlt,
     "--color-surface": COLORS.dark.surface,

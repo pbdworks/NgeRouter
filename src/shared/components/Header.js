@@ -8,7 +8,7 @@ import ProviderIcon from "@/shared/components/ProviderIcon";
 import HeaderMenu from "@/shared/components/HeaderMenu";
 import HeaderLanguage from "@/shared/components/HeaderLanguage";
 import ThemeToggle from "@/shared/components/ThemeToggle";
-import DonateModal from "@/shared/components/DonateModal";
+
 import { useHeaderSearchStore } from "@/store/headerSearchStore";
 import { useHeaderFilterStore } from "@/store/headerFilterStore";
 import { MEDIA_PROVIDER_KINDS, AI_PROVIDERS, OAUTH_PROVIDERS, APIKEY_PROVIDERS } from "@/shared/constants/providers";
@@ -77,11 +77,18 @@ const getPageInfo = (pathname) => {
       icon: "dns",
       breadcrumbs: [],
     };
+  if (pathname.includes("/model-list"))
+    return {
+      title: "Model List",
+      description: "Model dari provider yang terdaftar dan harga publiknya",
+      icon: "layers",
+      breadcrumbs: [],
+    };
   if (pathname.includes("/combos"))
     return {
-      title: "Combos",
-      description: "Model combos with fallback",
-      icon: "layers",
+      title: "Route",
+      description: "Model Route dengan fallback",
+      icon: "route",
       breadcrumbs: [],
     };
   if (pathname.includes("/usage"))
@@ -109,7 +116,7 @@ const getPageInfo = (pathname) => {
   if (pathname.includes("/mitm"))
     return {
       title: "MITM Proxy",
-      description: "Intercept CLI tool traffic and route through 9Router",
+      description: "Intercept CLI tool traffic and route through pbd.router",
       icon: "security",
       breadcrumbs: [],
     };
@@ -118,6 +125,13 @@ const getPageInfo = (pathname) => {
       title: "Token Saver",
       description: "Compress prompts and outputs to save tokens",
       icon: "savings",
+      breadcrumbs: [],
+    };
+  if (pathname.includes("/cache"))
+    return {
+      title: "Semantic Cache",
+      description: "Local exact-match response cache dan entries",
+      icon: "history",
       breadcrumbs: [],
     };
   if (pathname.includes("/cli-tools"))
@@ -137,15 +151,15 @@ const getPageInfo = (pathname) => {
   if (pathname.includes("/skills"))
     return {
       title: "Agent Skills",
-      description: "Copy a link and paste to your AI to use 9Router — no install needed",
+      description: "Copy a link and paste to your AI to use pbd.router — no install needed",
       icon: "extension",
       breadcrumbs: [],
     };
   if (pathname.includes("/endpoint"))
     return {
-      title: "Endpoint",
-      description: "API endpoint configuration",
-      icon: "api",
+      title: "API Keys",
+      description: "Endpoint lokal dan API keys",
+      icon: "vpn_key",
       breadcrumbs: [],
     };
   if (pathname.includes("/settings/pricing"))
@@ -178,9 +192,9 @@ const getPageInfo = (pathname) => {
     };
   if (pathname === "/dashboard")
     return {
-      title: "Endpoint",
-      description: "API endpoint configuration",
-      icon: "api",
+      title: "Ikhtisar",
+      description: "Semua pemakaian, cost, dan kuota provider",
+      icon: "dashboard",
       breadcrumbs: [],
     };
   return { title: "", description: "", breadcrumbs: [] };
@@ -190,7 +204,6 @@ export default function Header({ onMenuClick, showMenuButton = true }) {
   const pathname = usePathname();
   const [displayName, setDisplayName] = useState("");
   const [loginMethod, setLoginMethod] = useState("");
-  const [donateOpen, setDonateOpen] = useState(false);
 
   // Memoize page info to prevent unnecessary recalculations
   const pageInfo = useMemo(() => getPageInfo(pathname), [pathname]);
@@ -328,22 +341,12 @@ export default function Header({ onMenuClick, showMenuButton = true }) {
         )}
         <HeaderFilter />
         <HeaderSearch />
-        <button
-          type="button"
-          onClick={() => setDonateOpen(true)}
-          className="hidden sm:flex h-9 items-center gap-1.5 px-3.5 rounded-full lg-inset text-sm font-medium text-text-muted transition-colors hover:text-text-main"
-          aria-label="Donate"
-        >
-          <span aria-hidden="true" className="material-symbols-outlined text-brand-500" style={{ fontSize: "18px" }}>volunteer_activism</span>
-          <span className="hidden sm:inline">Donate</span>
-        </button>
         <div className="flex h-9 items-center gap-0.5 rounded-full lg-inset p-0.5">
           <ThemeToggle />
           <HeaderLanguage />
           <HeaderMenu onLogout={handleLogout} />
         </div>
       </div>
-      <DonateModal isOpen={donateOpen} onClose={() => setDonateOpen(false)} />
     </header>
   );
 }

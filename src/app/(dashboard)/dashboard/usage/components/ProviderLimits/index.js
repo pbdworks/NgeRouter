@@ -8,6 +8,7 @@ import Toggle from "@/shared/components/Toggle";
 import Tooltip from "@/shared/components/Tooltip";
 import { useDialogBehavior } from "@/shared/components/Modal";
 import {
+  formatPlanDate,
   parseQuotaData,
   filterQuotasByVisibility,
   getHiddenQuotaRows,
@@ -361,6 +362,9 @@ export default function ProviderLimits() {
       const quotaEntry = {
         quotas: parsedQuotas,
         plan: data.plan || null,
+        planName: data.planName || null,
+        planExpiresAt: data.planExpiresAt || null,
+        alertPct: typeof data.alertPct === "number" ? data.alertPct : null,
         message: data.message || null,
         raw: data,
       };
@@ -1172,6 +1176,11 @@ export default function ProviderLimits() {
                       {getConnectionSecondaryLabel(conn) ? (
                         <p className="text-[11px] text-text-muted/80 truncate">
                           {getConnectionSecondaryLabel(conn)}
+                        </p>
+                      ) : null}
+                      {quota?.planExpiresAt ? (
+                        <p className="text-[11px] text-text-muted/80 truncate">
+                          Plan {quota.planName || quota.plan || ""} · expires {formatPlanDate(quota.planExpiresAt)}
                         </p>
                       ) : null}
                       {conn.provider === "kiro" && (
