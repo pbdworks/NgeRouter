@@ -38,7 +38,7 @@ git clone https://github.com/pbdworks/NgeRouter.git
 cd NgeRouter
 npm install
 npm run cli:pack            # build + pack the CLI bundle
-npm install -g --prefix ~/.local ./9router-*.tgz
+npm install -g --prefix ~/.local ./ngerouter-*.tgz
 ngerouter --tray --skip-update -p 20128
 ```
 

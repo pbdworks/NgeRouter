@@ -12,8 +12,8 @@ function killMitmByPidFile() {
   try {
     const mitmPidFile = path.join(
       process.platform === "win32"
-        ? path.join(process.env.APPDATA || "", "9router")
-        : path.join(os.homedir(), ".9router"),
+        ? path.join(process.env.APPDATA || "", "ngerouter")
+        : path.join(os.homedir(), ".ngerouter"),
       "mitm",
       ".mitm.pid"
     );
@@ -49,8 +49,8 @@ function collectAppPids() {
       const lines = output.split("\n").slice(1).filter(l => l.trim());
       lines.forEach(line => {
         const lower = line.toLowerCase();
-        // Match anything running from 9router install dir or wrapper cli.js
-        const isAppProcess = lower.includes("9router") ||
+        // Match anything running from ngerouter install dir (or legacy 9router) or wrapper cli.js
+        const isAppProcess = lower.includes("ngerouter") || lower.includes("9router") ||
           lower.includes("next-server") ||
           lower.includes("\\bin\\app\\") ||
           lower.includes("/bin/app/") ||
@@ -99,9 +99,9 @@ function collectAppPids() {
 function getDataDir() {
   if (process.env.DATA_DIR) return process.env.DATA_DIR;
   if (process.platform === "win32") {
-    return path.join(process.env.APPDATA || path.join(os.homedir(), "AppData", "Roaming"), "9router");
+    return path.join(process.env.APPDATA || path.join(os.homedir(), "AppData", "Roaming"), "ngerouter");
   }
-  return path.join(os.homedir(), ".9router");
+  return path.join(os.homedir(), ".ngerouter");
 }
 
 function resolveBundledUpdaterPath() {
@@ -129,6 +129,13 @@ function ensureRuntimeUpdater(bundledPath) {
     }
     fs.mkdirSync(runtimeDir, { recursive: true });
     fs.copyFileSync(bundledPath, runtimePath);
+    // updater.js resolves the data dir via cli/hooks/dataDirMigrate.js relative
+    // to itself; from the runtime copy that path does not exist, so copy the
+    // helper next to it (best effort — the inline fallback covers failures).
+    try {
+      const helperSrc = path.join(path.dirname(bundledPath), "..", "..", "..", "cli", "hooks", "dataDirMigrate.js");
+      if (fs.existsSync(helperSrc)) fs.copyFileSync(helperSrc, path.join(runtimeDir, "dataDirMigrate.js"));
+    } catch { /* best effort */ }
     return runtimePath;
   } catch {
     return bundledPath;
@@ -156,10 +163,10 @@ export async function killAppProcesses() {
   }
 }
 
-// Resolve npx/9router binary to relaunch after update (cross-platform)
+// Resolve npx/ngerouter binary to relaunch after update (cross-platform)
 function resolveRelaunchCommand() {
   const isWin = process.platform === "win32";
-  // Prefer `npx 9router` (npm package name, unchanged) — works regardless of global bin path changes after npm i -g
+  // Prefer `npx ngerouter` — works regardless of global bin path changes after npm i -g
   const npx = isWin ? "npx.cmd" : "npx";
   return { cmd: npx, args: [UPDATER_CONFIG.npmPackageName] };
 }

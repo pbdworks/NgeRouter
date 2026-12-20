@@ -16,7 +16,7 @@ export const GITHUB_CONFIG = {
 // Updater configuration — NgeRouter ships from source/git, not npm.
 // installCmd is the human instruction shown in the update modal.
 export const UPDATER_CONFIG = {
-  npmPackageName: "9router",
+  npmPackageName: "ngerouter",
   installCmd: "git pull && npm run cli:pack",
   installCmdLatest: "git pull && npm run cli:pack",
   shutdownCountdownSec: 3,

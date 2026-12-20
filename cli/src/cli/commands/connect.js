@@ -2,7 +2,7 @@
  * `ngerouter connect <server-url>` — point local CLI tools (Claude Code, Codex, …) at a
  * REMOTE NgeRouter server. Nothing runs locally: we log in with the dashboard
  * password, reuse/create an API key for this machine, then write the tool's
- * settings files (see connectTools.js). Works via `ngerouter connect …` installed, or `npx 9router connect …` with no global install.
+ * settings files (see connectTools.js). Works via `ngerouter connect …` installed or `npx ngerouter connect …` with no global install.
  *
  * The password and API key are never printed (key is masked).
  */
@@ -19,7 +19,7 @@ Configure CLI tools on THIS machine to use a remote NgeRouter server.
 No local server is started. Run without installing:
 
   ngerouter connect http://<server-host>:20128   # installed
-  npx 9router connect http://<server-host>:20128   # no install (npm package name)
+  npx ngerouter connect http://<server-host>:20128   # no install needed
   ngerouter connect http://<server-host>:20128 --tools claude,codex,opencode
 
 Options:
@@ -29,7 +29,7 @@ Options:
   --password <pw>        Dashboard password (or env NINE_ROUTER_PASSWORD;
                          prompted if omitted — preferred, keeps it out of shell history)
   --save                 After a successful login, save the password for this server
-                         to ~/.9router/connect.env (plain text, mode 600) so later
+                         to ~/.ngerouter/connect.env (plain text, mode 600) so later
                          runs skip the prompt. Delete that file to forget it.
   --key-name <name>      API key name to reuse/create (default: cli-<hostname>)
   --api-key <key>        Use this API key, skip login + key lookup
@@ -95,12 +95,9 @@ function maskKey(key) {
 
 // Saved login (`--save`): dotenv file in the CLI data dir, bound to one server so a
 // password is never sent to a different host.
+const { resolveDataDir } = require("../../../hooks/dataDirMigrate.js");
 function savedEnvPath() {
-  if (process.env.DATA_DIR) return path.join(process.env.DATA_DIR, "connect.env");
-  const base = process.platform === "win32"
-    ? path.join(process.env.APPDATA || path.join(os.homedir(), "AppData", "Roaming"), "9router")
-    : path.join(os.homedir(), ".9router");
-  return path.join(base, "connect.env");
+  return path.join(resolveDataDir(), "connect.env");
 }
 
 function loadSavedPassword(server) {

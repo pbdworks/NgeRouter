@@ -1,3 +1,9 @@
+# v0.8.3 (2026-12-20)
+
+## Changes
+- **Package renamed**: npm package `9router` → `ngerouter` (cli `name`, tarball `ngerouter-<v>.tgz`, folder `node_modules/ngerouter`). The old `9router` bin alias is removed — the only command is `ngerouter`. Updater/relaunch now uses `npx ngerouter`; version checks query `registry.npmjs.org/ngerouter`.
+- **Data dir renamed**: `~/.9router` → `~/.ngerouter` (Windows `%APPDATA%\ngerouter`). On first start the old dir is migrated automatically (idempotent; `DATA_DIR` env still wins). CLI token headers, `sk_9router` keys and external-tool provider keys are unchanged for compatibility.
+
 # v0.8.2 (2026-12-20)
 
 ## Changes

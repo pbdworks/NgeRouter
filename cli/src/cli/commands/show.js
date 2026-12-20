@@ -11,7 +11,7 @@ const { __test__: { maskKey } } = require("./connect");
 const HELP = `
 Usage: ngerouter show [tool…] [options]
 
-Show the 9router settings each CLI tool on THIS machine is currently using.
+Show the NgeRouter settings each CLI tool on THIS machine is currently using.
 Read-only: reads local config files, contacts no server.
 
   ngerouter show                 # every supported tool

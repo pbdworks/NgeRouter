@@ -78,10 +78,10 @@ log "Installing dependencies & building (this can take a few minutes)"
 npm install --no-audit --no-fund >/dev/null 2>&1 || die "npm install failed — check the output above by re-running manually in $SRC_DIR"
 npm run cli:pack >/dev/null 2>&1 || die "npm run cli:pack failed — check the output above by re-running manually in $SRC_DIR"
 
-TARBALL=$(ls -t ./9router-*.tgz 2>/dev/null | head -n 1 || true)
-[ -n "$TARBALL" ] || die "no 9router-*.tgz produced by cli:pack"
+TARBALL=$(ls -t ./ngerouter-*.tgz 2>/dev/null | head -n 1 || true)
+[ -n "$TARBALL" ] || die "no ngerouter-*.tgz produced by cli:pack"
 npm install -g --prefix "$PREFIX" "$TARBALL" >/dev/null 2>&1 || die "global install into $PREFIX failed"
-ok "installed -> $PREFIX/bin/ngerouter (alias: 9router)"
+ok "installed -> $PREFIX/bin/ngerouter"
 
 # ---- 4. PATH -----------------------------------------------------------------
 export PATH="$PREFIX/bin:$PATH"
@@ -100,7 +100,7 @@ done
 # ---- 5. Autostart + start (best effort) --------------------------------------
 if [ "${NGEROUTER_NO_AUTOSTART:-}" != "1" ]; then
   if "$PREFIX/bin/ngerouter" --version >/dev/null 2>&1; then
-    node -e "try{require('$PREFIX/lib/node_modules/9router/src/cli/tray/autostart.js').enableAutoStart()}catch(e){}" >/dev/null 2>&1 || true
+    node -e "try{require('$PREFIX/lib/node_modules/ngerouter/src/cli/tray/autostart.js').enableAutoStart()}catch(e){}" >/dev/null 2>&1 || true
     ok "autostart enabled (best effort)"
   fi
 fi

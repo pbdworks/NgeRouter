@@ -1,14 +1,13 @@
 import fs from "node:fs";
 import path from "path";
-import os from "os";
+import { createRequire } from "node:module";
 
-const APP_NAME = "9router";
+const APP_NAME = "ngerouter";
+const requireCjs = createRequire(import.meta.url);
+const { resolveDataDir } = requireCjs("../../cli/hooks/dataDirMigrate.js");
 
 function defaultDir() {
-  if (process.platform === "win32") {
-    return path.join(process.env.APPDATA || path.join(os.homedir(), "AppData", "Roaming"), APP_NAME);
-  }
-  return path.join(os.homedir(), `.${APP_NAME}`);
+  return resolveDataDir();
 }
 
 export function getDataDir() {
@@ -27,7 +26,7 @@ export function getDataDir() {
     return configured;
   } catch (e) {
     if (e?.code === "EACCES" || e?.code === "EPERM") {
-      console.warn(`[DATA_DIR] '${configured}' not writable → fallback ~/.${APP_NAME}`);
+      console.warn(`[DATA_DIR] '${configured}' not writable → fallback default data dir`);
       return defaultDir();
     }
     throw e;
