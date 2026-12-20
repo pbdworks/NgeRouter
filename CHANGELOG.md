@@ -1,3 +1,8 @@
+# v0.8.1 (2026-12-20)
+
+## Changes
+- **Command renamed**: `9router` → `ngerouter` (primary bin; `9router` kept as alias for one release so existing shortcuts/autostart don't break). Tray menu/tooltip, autostart entries (Linux `.desktop`, macOS plist, Windows `.vbs`), terminal UI, CLI help/examples and install hints now read NgeRouter/`ngerouter`. Tray icons (`icon.png`/`icon.ico`) replaced with the sidebar hub mark (white hub on black rounded square) to match the tab favicon.
+
 # v0.8.0 (2026-12-20)
 
 ## Changes

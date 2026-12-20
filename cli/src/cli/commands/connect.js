@@ -1,8 +1,8 @@
 /**
- * `9router connect <server-url>` — point local CLI tools (Claude Code, Codex, …) at a
- * REMOTE 9router server. Nothing runs locally: we log in with the dashboard
+ * `ngerouter connect <server-url>` — point local CLI tools (Claude Code, Codex, …) at a
+ * REMOTE NgeRouter server. Nothing runs locally: we log in with the dashboard
  * password, reuse/create an API key for this machine, then write the tool's
- * settings files (see connectTools.js). Works via `npx 9router connect …` with no global install.
+ * settings files (see connectTools.js). Works via `ngerouter connect …` installed, or `npx 9router connect …` with no global install.
  *
  * The password and API key are never printed (key is masked).
  */
@@ -13,13 +13,14 @@ const path = require("path");
 const { TOOL_IDS, CLAUDE_MODELS, resolveTools } = require("./connectTools");
 
 const HELP = `
-Usage: 9router connect <server-url> [options]
+Usage: ngerouter connect <server-url> [options]
 
-Configure CLI tools on THIS machine to use a remote 9router server.
+Configure CLI tools on THIS machine to use a remote NgeRouter server.
 No local server is started. Run without installing:
 
-  npx 9router connect http://<server-host>:20128
-  npx 9router connect http://<server-host>:20128 --tools claude,codex,opencode
+  ngerouter connect http://<server-host>:20128   # installed
+  npx 9router connect http://<server-host>:20128   # no install (npm package name)
+  ngerouter connect http://<server-host>:20128 --tools claude,codex,opencode
 
 Options:
   --tools <list>         Comma-separated tools to configure (prompted if omitted
@@ -38,15 +39,15 @@ Options:
   --fable|--opus|--sonnet|--haiku <model>
                          Override a Claude Code tier (default: the server's value)
   --print-env            Also print OpenAI-compatible env vars for other CLIs
-  --reset                Remove 9router settings from the selected tools and exit
+  --reset                Remove NgeRouter settings from the selected tools and exit
   -h, --help             Show this help
 
 Models come from the server's own CLI-tools config (set on its dashboard).
 Nothing is hardcoded: a Claude tier the server leaves unset is left unset,
 and a non-Claude tool with no model anywhere is skipped. Flags override:
 
-  npx 9router connect http://<server-host>:20128 --tools claude --sonnet cc/claude-sonnet-5-5
-  npx 9router connect http://<server-host>:20128 --tools codex,opencode --model ocg/deepseek-flash
+  ngerouter connect http://<server-host>:20128 --tools claude --sonnet cc/claude-sonnet-5-5
+  ngerouter connect http://<server-host>:20128 --tools codex,opencode --model ocg/deepseek-flash
 `;
 
 function parseArgs(argv) {
@@ -132,7 +133,7 @@ const prompt = (p) => p.run().catch((err) => { throw err || new Cancelled("Cance
 async function promptPassword() {
   if (!process.stdin.isTTY) throw new Error("Password required: pass --password or set NINE_ROUTER_PASSWORD");
   const { Password } = require("enquirer");
-  return prompt(new Password({ message: "9router dashboard password" }));
+  return prompt(new Password({ message: "NgeRouter dashboard password" }));
 }
 
 async function request(url, { method = "GET", body, cookie, apiKey } = {}) {
@@ -290,7 +291,7 @@ async function runConnect(argv) {
     for (const t of tools) {
       try {
         const files = await t.reset();
-        console.log(files.length ? `✅ ${t.name}: removed 9router settings (${files.join(", ")})` : `• ${t.name}: nothing to reset`);
+        console.log(files.length ? `✅ ${t.name}: removed NgeRouter settings (${files.join(", ")})` : `• ${t.name}: nothing to reset`);
       } catch (err) {
         failed++;
         console.log(`❌ ${t.name}: ${err.message}`);
@@ -395,7 +396,7 @@ async function runConnect(argv) {
   }
   for (const [id, m] of Object.entries(toolModels)) if (m) console.log(`   ${id} model: ${m}`);
   if (tools.some((t) => t.id === "omp")) console.log("   omp models: every server model, listed under 9router in /model");
-  console.log(`   Restart the tools to apply. Undo: npx 9router connect --reset --tools ${tools.map((t) => t.id).join(",")}`);
+  console.log(`   Restart the tools to apply. Undo: ngerouter connect --reset --tools ${tools.map((t) => t.id).join(",")}`);
 
   if (opts.printEnv) {
     console.log("\nOpenAI-compatible CLIs (codex, opencode, aider, …):");

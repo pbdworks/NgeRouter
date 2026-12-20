@@ -12,7 +12,7 @@ const { ensureTrayRuntime } = require("./trayRuntime");
 
 try {
   ensureSqliteRuntime({ silent: false });
-  console.log("[9router] runtime SQLite deps ready");
+  console.log("[ngerouter] runtime SQLite deps ready");
 } catch (e) {
   console.warn(`[9router] runtime warm-up skipped: ${e.message}`);
 }

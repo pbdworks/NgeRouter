@@ -3,8 +3,10 @@ const path = require("path");
 const os = require("os");
 const { execSync } = require("child_process");
 
-const APP_NAME = "9router";
-const APP_LABEL = "com.9router.autostart";
+const APP_NAME = "ngerouter";
+const LEGACY_APP_NAME = "9router";
+const APP_LABEL = "com.ngerouter.autostart";
+const LEGACY_APP_LABEL = "com.9router.autostart";
 
 /**
  * Resolve the absolute path to this package's cli.js.
@@ -51,6 +53,7 @@ function enableAutoStart(cliPath) {
   if (platform === "linux" && !process.env.DISPLAY) return false;
 
   try {
+    removeLegacyEntries();
     if (platform === "darwin") return enableMacOS(cliPath);
     if (platform === "win32") return enableWindows(cliPath);
     if (platform === "linux") return enableLinux(cliPath);
@@ -66,6 +69,7 @@ function enableAutoStart(cliPath) {
  */
 function disableAutoStart() {
   const platform = process.platform;
+  removeLegacyEntries();
   try {
     if (platform === "darwin") return disableMacOS();
     if (platform === "win32") return disableWindows();
@@ -81,12 +85,34 @@ function disableAutoStart() {
  * otherwise the tray menu would lie about the state (showing "✓ Enabled" even
  * when launchd has the agent in a failed state or hasn't loaded it).
  */
+// Legacy entry paths (pre-rename "9router") — removed on enable/disable so
+// only the ngerouter entry survives; detected as "enabled" until migrated.
+function legacyPaths() {
+  const home = os.homedir();
+  return [
+    path.join(home, "Library", "LaunchAgents", `${LEGACY_APP_LABEL}.plist`),
+    path.join(process.env.APPDATA || "", "Microsoft", "Windows", "Start Menu", "Programs", "Startup", `${LEGACY_APP_NAME}.vbs`),
+    path.join(home, ".config", "autostart", `${LEGACY_APP_NAME}.desktop`),
+  ];
+}
+
+function removeLegacyEntries() {
+  for (const p of legacyPaths()) {
+    try { if (fs.existsSync(p)) fs.unlinkSync(p); } catch (e) {}
+  }
+  if (process.platform === "darwin") {
+    try { execSync(`launchctl unload "${path.join(os.homedir(), "Library", "LaunchAgents", `${LEGACY_APP_LABEL}.plist`)}"`, { stdio: "ignore" }); } catch (e) {}
+  }
+}
+
 function isAutoStartEnabled() {
   const platform = process.platform;
 
   try {
     if (platform === "darwin") {
       const plistPath = path.join(os.homedir(), "Library", "LaunchAgents", `${APP_LABEL}.plist`);
+      const legacyPlist = path.join(os.homedir(), "Library", "LaunchAgents", `${LEGACY_APP_LABEL}.plist`);
+      if (!fs.existsSync(plistPath) && fs.existsSync(legacyPlist)) return true; // migrate on next enable
       if (!fs.existsSync(plistPath)) return false;
       try {
         execSync(`launchctl list ${APP_LABEL}`, {
@@ -99,10 +125,12 @@ function isAutoStartEnabled() {
       }
     } else if (platform === "win32") {
       const startupPath = path.join(process.env.APPDATA || "", "Microsoft", "Windows", "Start Menu", "Programs", "Startup", `${APP_NAME}.vbs`);
-      return fs.existsSync(startupPath);
+      const legacyPath = path.join(process.env.APPDATA || "", "Microsoft", "Windows", "Start Menu", "Programs", "Startup", `${LEGACY_APP_NAME}.vbs`);
+      return fs.existsSync(startupPath) || fs.existsSync(legacyPath);
     } else if (platform === "linux") {
       const desktopPath = path.join(os.homedir(), ".config", "autostart", `${APP_NAME}.desktop`);
-      return fs.existsSync(desktopPath);
+      const legacyPath = path.join(os.homedir(), ".config", "autostart", `${LEGACY_APP_NAME}.desktop`);
+      return fs.existsSync(desktopPath) || fs.existsSync(legacyPath);
     }
   } catch (e) {}
   return false;
@@ -182,9 +210,9 @@ function enableMacOS(cliPath) {
     <key>KeepAlive</key>
     <false/>
     <key>StandardOutPath</key>
-    <string>/tmp/9router.log</string>
+    <string>/tmp/ngerouter.log</string>
     <key>StandardErrorPath</key>
-    <string>/tmp/9router.error.log</string>
+    <string>/tmp/ngerouter.error.log</string>
 </dict>
 </plist>`;
 
@@ -247,7 +275,7 @@ function enableWindows(cliPath) {
   if (!routerScript) return false;
 
   // Run node + cli.js directly, hidden window. Avoids the fragile
-  // `9router.cmd` lookup that depended on the npm prefix path.
+  // `ngerouter.cmd` lookup that depended on the npm prefix path.
   const vbsContent = `Set WshShell = CreateObject("WScript.Shell")
 WshShell.Run """${nodePath}"" ""${routerScript}"" --tray --skip-update", 0, False
 `;
@@ -280,8 +308,8 @@ function enableLinux(cliPath) {
 
   const desktopContent = `[Desktop Entry]
 Type=Application
-Name=9Router
-Comment=9Router API Proxy
+Name=NgeRouter
+Comment=NgeRouter API Proxy
 Exec=${nodePath} ${routerScript} --tray --skip-update
 Hidden=false
 NoDisplay=false

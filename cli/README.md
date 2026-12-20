@@ -31,7 +31,7 @@ cd NgeRouter
 npm install
 npm run cli:pack            # build + pack the CLI bundle
 npm install -g --prefix ~/.local ./9router-*.tgz
-9router --tray --skip-update -p 20128
+ngerouter --tray --skip-update -p 20128
 ```
 
 Open `http://localhost:20128`, add your provider (Kenari recommended), copy an API key from **API Keys**, then point your tool at:
