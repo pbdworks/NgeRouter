@@ -1,6 +1,6 @@
 {
   "name": "9router",
-  "version": "0.8.1",
+  "version": "0.8.2",
   "description": "NgeRouter CLI - Start and manage NgeRouter server",
   "bin": {
     "ngerouter": "./cli.js",

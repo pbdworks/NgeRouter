@@ -1,3 +1,9 @@
+# v0.8.2 (2026-12-20)
+
+## Changes
+- **README screenshots fixed**: Usage chart now renders in the capture; Dashboard/Usage screenshots refreshed from the live v0.8.1 build.
+- **One-liner installer**: `install.sh` — `curl -fsSL https://raw.githubusercontent.com/pbdworks/NgeRouter/master/install.sh | bash` clones/updates the source, builds & packs, installs to `~/.local` (command `ngerouter`), fixes PATH, enables autostart and starts the tray server. Re-running updates an existing install.
+
 # v0.8.1 (2026-12-20)
 
 ## Changes

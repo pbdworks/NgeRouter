@@ -25,6 +25,14 @@ Route Claude Code, Cursor, Codex, Cline, Copilot & other AI tools through one Op
 
 ## 🚀 Quick start
 
+One-liner install (macOS/Linux, Node ≥ 20.18 required) — clones, builds, installs to `~/.local`, enables autostart and starts the tray server:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/pbdworks/NgeRouter/master/install.sh | bash
+```
+
+Re-run the same command anytime to update. Prefer manual steps?
+
 ```bash
 git clone https://github.com/pbdworks/NgeRouter.git
 cd NgeRouter
