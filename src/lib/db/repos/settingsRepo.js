@@ -81,6 +81,14 @@ const DEFAULT_SETTINGS = {
   semanticCacheSimilarityThreshold: 0.85, // cosine cutoff for similarity mode (exact hits score 1.0)
   semanticCacheIgnoreSession: false, // drop session id from the key (stateless retries hit)
   semanticCacheNormalizeVolatile: true, // strip volatile-only fields (metadata, ids) from the key
+  semanticCacheMissDiffEnabled: true, // explain misses per component (diagnostics only)
+  semanticCacheMissDiffCandidates: 50, // max stored entries scanned per analyzed miss
+  semanticCacheAdmission: "off", // "off" | "agent-turns": skip storing likely one-shot agent turns
+  semanticCacheSharedLanes: false, // serve stream/JSON from one shared entry (converted replay)
+  semanticCacheSimilarityEnabled: false, // Jaccard fallback gated on identical prefix
+  semanticCacheStreamTTL: 0, // minutes; 0 = reuse semanticCacheTTL
+  semanticCacheKeyDeepNormalize: false, // strip tool-call ids + nulls, sort tools in the key
+  semanticCacheKeyDefaultPrune: false, // drop documented default-valued fields from the key
   // CloudPrice pricing/context snapshot — fetched once per boot, never polled.
   cloudPriceEnabled: true,
 };

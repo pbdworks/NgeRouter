@@ -223,19 +223,46 @@ export default function SemanticCacheClient() {
         </div>
 
         <div className="flex flex-wrap items-center gap-3 border-t border-border-subtle px-5 py-3 text-xs text-text-muted">
-          <span>TTL {stats.ttlMinutes ?? "—"} min</span>
+          <span>TTL {stats.ttlMinutes ?? "—"} min{stats.streamTtlMinutes && stats.streamTtlMinutes !== stats.ttlMinutes ? ` (stream ${stats.streamTtlMinutes} min)` : ""}</span>
           <span>·</span>
           <span>Max entry {fmtBytes(stats.maxEntryBytes)}</span>
           <span>·</span>
           <span>Session {stats.ignoreSession ? "ignored (key-scoped)" : "scoped"}</span>
           <span>·</span>
           <span>Volatile fields {stats.normalizeVolatile ? "stripped" : "kept"}</span>
+          <span>·</span>
+          <span>Shared lanes {stats.sharedLanes ? "on" : "off"}</span>
+          <span>·</span>
+          <span>Deep key norm {stats.keyDeepNormalize ? "on" : "off"}</span>
+          <span>·</span>
+          <span>Similarity {stats.similarityEnabled ? "on" : "off"}</span>
+          <span>·</span>
+          <span>Admission {stats.admission || "off"}{stats.skippedStores ? ` (${stats.skippedStores} skipped)` : ""}</span>
           <span className="ml-auto flex gap-2">
             <Button variant="outline" size="sm" onClick={handleClear} disabled={clearing || !stats.entries}>
               {clearing ? "Clearing…" : "Clear all"}
             </Button>
             <Button variant="outline" size="sm" icon="refresh" onClick={load}>Refresh</Button>
           </span>
+        </div>
+
+        <div className="grid grid-cols-2 gap-4 border-t border-border-subtle px-5 py-4 sm:grid-cols-4">
+          <div>
+            <div className="text-lg font-semibold tabular-nums text-text-main">{pct(stats.lanes?.json?.hitRate)}</div>
+            <div className="text-xs text-text-muted">JSON lane · {stats.lanes?.json?.hits ?? 0}/{stats.lanes?.json?.lookups ?? 0}</div>
+          </div>
+          <div>
+            <div className="text-lg font-semibold tabular-nums text-text-main">{pct(stats.lanes?.stream?.hitRate)}</div>
+            <div className="text-xs text-text-muted">Stream lane · {stats.lanes?.stream?.hits ?? 0}/{stats.lanes?.stream?.lookups ?? 0}</div>
+          </div>
+          <div>
+            <div className="text-lg font-semibold tabular-nums text-text-main">{pct(stats.lanes?.byClass?.stateless?.hitRate)}</div>
+            <div className="text-xs text-text-muted">Stateless · {stats.lanes?.byClass?.stateless?.hits ?? 0}/{stats.lanes?.byClass?.stateless?.lookups ?? 0}</div>
+          </div>
+          <div>
+            <div className="text-lg font-semibold tabular-nums text-text-main">{pct(stats.lanes?.byClass?.["agent-turn"]?.hitRate)}</div>
+            <div className="text-xs text-text-muted">Agent turn · {stats.lanes?.byClass?.["agent-turn"]?.hits ?? 0}/{stats.lanes?.byClass?.["agent-turn"]?.lookups ?? 0}</div>
+          </div>
         </div>
       </Card>
 

@@ -3,7 +3,7 @@ import { getAdapter } from "../driver.js";
 import { getSettings } from "./settingsRepo.js";
 import {
   computeRequestComponents, classifyMissDiff, componentMatchCount,
-  emptyMissDiffStats, recordMissDiff,
+  emptyMissDiffStats, recordMissDiff, requestClassOf, textTokens, jaccard,
 } from "@/lib/semanticMissDiff.js";
 
 // Local response cache — ported from 9routerX `internal/semanticcache`.
@@ -24,7 +24,23 @@ const DEFAULT_MAX_ENTRIES = 1000;
 const DEFAULT_MAX_BYTES = 64 * 1024 * 1024;
 const DEFAULT_MAX_ENTRY_BYTES = 512 * 1024;
 
-let stats = { lookups: 0, hits: 0, stores: 0, evictions: 0, hitCostSaved: 0, hitTokensSaved: 0, hitCostPriced: 0, missDiff: emptyMissDiffStats() };
+function emptyLaneStats() {
+  return {
+    json: { lookups: 0, hits: 0 },
+    stream: { lookups: 0, hits: 0 },
+    byClass: {
+      stateless: { lookups: 0, hits: 0 },
+      "agent-turn": { lookups: 0, hits: 0 },
+      unknown: { lookups: 0, hits: 0 },
+    },
+  };
+}
+
+let stats = {
+  lookups: 0, hits: 0, stores: 0, skippedStores: 0, evictions: 0,
+  hitCostSaved: 0, hitTokensSaved: 0, hitCostPriced: 0,
+  missDiff: emptyMissDiffStats(), lanes: emptyLaneStats(),
+};
 let statsLoaded = false;
 let statsLoadPromise = null;
 let statsDirty = false;
@@ -55,8 +71,8 @@ function loadSemanticCacheStats() {
         if (row) {
           const saved = JSON.parse(row.value);
           for (const k of Object.keys(stats)) {
-            if (k === "missDiff") {
-              if (saved?.missDiff && typeof saved.missDiff === "object") stats.missDiff = saved.missDiff;
+            if (k === "missDiff" || k === "lanes") {
+              if (saved?.[k] && typeof saved[k] === "object") stats[k] = saved[k];
               continue;
             }
             const n = Number(saved?.[k]);
@@ -85,14 +101,54 @@ export async function flushSemanticCacheStats() {
 }
 
 function settingsCacheConfig(settings) {
+  const streamTtl = Number(settings?.semanticCacheStreamTTL) || 0;
   return {
     enabled: settings?.semanticCacheEnabled === true,
     ignoreSession: settings?.semanticCacheIgnoreSession === true,
     normalizeVolatile: settings?.semanticCacheNormalizeVolatile !== false,
+    missDiffEnabled: settings?.semanticCacheMissDiffEnabled !== false,
+    missDiffCandidates: Math.min(Math.max(1, Number(settings?.semanticCacheMissDiffCandidates) || 50), 500),
+    admission: settings?.semanticCacheAdmission === "agent-turns" ? "agent-turns" : "off",
+    sharedLanes: settings?.semanticCacheSharedLanes === true,
+    similarityEnabled: settings?.semanticCacheSimilarityEnabled === true,
+    keyDeepNormalize: settings?.semanticCacheKeyDeepNormalize === true,
+    keyDefaultPrune: settings?.semanticCacheKeyDefaultPrune === true,
     ttlMinutes: numOr(settings?.semanticCacheTTL, DEFAULT_TTL_MINUTES),
+    streamTtlMinutes: streamTtl > 0 ? streamTtl : numOr(settings?.semanticCacheTTL, DEFAULT_TTL_MINUTES),
     maxEntries: numOr(settings?.semanticCacheMaxEntries, DEFAULT_MAX_ENTRIES),
     maxBytes: numOr(settings?.semanticCacheMaxBytes, DEFAULT_MAX_BYTES),
     maxEntryBytes: numOr(settings?.semanticCacheMaxEntryBytes, DEFAULT_MAX_ENTRY_BYTES),
+  };
+}
+
+function laneKey(streaming) {
+  return streaming ? "stream" : "json";
+}
+
+function bumpLane({ streaming = false, requestBody = null, hit = false } = {}) {
+  stats.lanes = stats.lanes || emptyLaneStats();
+  const lane = laneKey(streaming);
+  stats.lanes[lane] = stats.lanes[lane] || { lookups: 0, hits: 0 };
+  stats.lanes[lane].lookups++;
+  if (hit) stats.lanes[lane].hits++;
+  const cls = requestClassOf(requestBody);
+  stats.lanes.byClass = stats.lanes.byClass || {};
+  stats.lanes.byClass[cls] = stats.lanes.byClass[cls] || { lookups: 0, hits: 0 };
+  stats.lanes.byClass[cls].lookups++;
+  if (hit) stats.lanes.byClass[cls].hits++;
+}
+
+export function laneStatsSnapshot() {
+  const lanes = stats.lanes || emptyLaneStats();
+  const withRate = (b) => ({ lookups: b?.lookups || 0, hits: b?.hits || 0, hitRate: b?.lookups ? (b.hits || 0) / b.lookups : 0 });
+  return {
+    json: withRate(lanes.json),
+    stream: withRate(lanes.stream),
+    byClass: {
+      stateless: withRate(lanes.byClass?.stateless),
+      "agent-turn": withRate(lanes.byClass?.["agent-turn"]),
+      unknown: withRate(lanes.byClass?.unknown),
+    },
   };
 }
 
@@ -140,13 +196,74 @@ function cleanMessage(item) {
   return out;
 }
 
-export function buildCacheKey(ownerId, sessionId, requestBody, { streaming = false, ignoreSession = false, normalizeVolatile = false } = {}) {
+// Deep key normalization (opt-in): removes per-call tool ids anywhere,
+// drops null-valued keys, and sorts the tools array by function identity.
+// These never shape the answer — ids name a call within one request, null
+// means "not set", and tool order does not change semantics — but they DO
+// make otherwise-identical retries miss. Applied only inside buildCacheKey.
+function stripToolCallIdsDeep(value, insideToolCalls = false) {
+  if (Array.isArray(value)) return value.map((v) => stripToolCallIdsDeep(v, insideToolCalls));
+  if (value && typeof value === "object") {
+    const out = {};
+    for (const [k, v] of Object.entries(value)) {
+      if (k === "tool_call_id" || k === "call_id") continue;
+      if (k === "id" && insideToolCalls) continue;
+      if (v === null) continue;
+      out[k] = stripToolCallIdsDeep(v, k === "tool_calls");
+    }
+    return out;
+  }
+  return value;
+}
+
+function pruneNullsDeep(value) {
+  if (Array.isArray(value)) return value.map(pruneNullsDeep);
+  if (value && typeof value === "object") {
+    const out = {};
+    for (const [k, v] of Object.entries(value)) {
+      if (v === null) continue;
+      out[k] = pruneNullsDeep(v);
+    }
+    return out;
+  }
+  return value;
+}
+
+function sortToolsForKey(tools) {
+  if (!Array.isArray(tools)) return tools;
+  const keyOf = (t) => `${t?.function?.name || t?.name || ""}\n${canonicalJson(t ?? null)}`;
+  return [...tools].sort((a, b) => {
+    const ka = keyOf(a);
+    const kb = keyOf(b);
+    return ka < kb ? -1 : ka > kb ? 1 : 0;
+  });
+}
+
+// Documented provider defaults that clients send inconsistently (present vs
+// absent). Only pruned when the value equals the documented default, so a
+// non-default value still distinguishes the key. Opt-in; keep this list to
+// fields whose default is stable across OpenAI/Anthropic-compatible APIs.
+const DEFAULT_PRUNED_FIELDS = {
+  temperature: 1,
+  top_p: 1,
+  stream: false,
+};
+
+function pruneDefaultFields(body) {
+  const out = { ...body };
+  for (const [k, def] of Object.entries(DEFAULT_PRUNED_FIELDS)) {
+    if (out[k] === def) delete out[k];
+  }
+  return out;
+}
+
+export function buildCacheKey(ownerId, sessionId, requestBody, { streaming = false, ignoreSession = false, normalizeVolatile = false, deepNormalize = false, pruneDefaults = false } = {}) {
   // The transport lane is not part of the answer: `stream` is stripped from
   // the canonical request and only namespaces the key when streaming.
   let canonical = requestBody;
   if (requestBody && typeof requestBody === "object" && !Array.isArray(requestBody)) {
     const { stream: _stream, ...rest } = requestBody;
-    canonical = rest;
+    canonical = { ...rest };
     if (normalizeVolatile) {
       for (const k of VOLATILE_TOP_LEVEL) delete canonical[k];
       // Message ids only: stripVolatile-style recursion must not touch tool
@@ -155,6 +272,12 @@ export function buildCacheKey(ownerId, sessionId, requestBody, { streaming = fal
         if (Array.isArray(canonical[arrKey])) canonical[arrKey] = canonical[arrKey].map(cleanMessage);
       }
     }
+    if (deepNormalize) {
+      canonical = stripToolCallIdsDeep(canonical);
+      canonical = pruneNullsDeep(canonical);
+      if (Array.isArray(canonical.tools)) canonical.tools = sortToolsForKey(canonical.tools);
+    }
+    if (pruneDefaults) canonical = pruneDefaultFields(canonical);
   }
   const payload = frame([ownerId || "", ignoreSession ? "" : sessionId || "", canonicalJson(canonical ?? {})]);
   const base = createHash("sha256").update(payload, "utf8").digest("hex");
@@ -233,49 +356,116 @@ export async function lookupSemanticCache({ ownerId, sessionId, requestBody, set
   if (!cfg.enabled) return null;
   await loadSemanticCacheStats();
   stats.lookups++;
+  bumpLane({ streaming, requestBody, hit: false });
   scheduleStatsFlush();
 
-  const keyHash = buildCacheKey(ownerId, sessionId, requestBody, { streaming, ignoreSession: cfg.ignoreSession, normalizeVolatile: cfg.normalizeVolatile });
+  const keyOpts = { streaming, ignoreSession: cfg.ignoreSession, normalizeVolatile: cfg.normalizeVolatile, deepNormalize: cfg.keyDeepNormalize, pruneDefaults: cfg.keyDefaultPrune };
+  const keyHash = buildCacheKey(ownerId, sessionId, requestBody, keyOpts);
   const db = await getAdapter();
   const now = Date.now();
-  const row = db.get(`SELECT * FROM semanticCacheEntries WHERE keyHash = ?`, [keyHash]);
+  let row = db.get(`SELECT * FROM semanticCacheEntries WHERE keyHash = ?`, [keyHash]);
+  let servedLane = laneKey(streaming);
+
+  if (!row && cfg.sharedLanes) {
+    const altHash = buildCacheKey(ownerId, sessionId, requestBody, { ...keyOpts, streaming: !streaming });
+    row = db.get(`SELECT * FROM semanticCacheEntries WHERE keyHash = ?`, [altHash]);
+    if (row) servedLane = laneKey(!streaming);
+  }
+
   if (!row) {
-    // Diagnostics only: explain the miss against the closest stored entry for
-    // this owner+lane. Never changes hit/miss behavior; capped + fail-open.
-    try {
-      const current = computeRequestComponents(requestBody, {
-        ownerId, sessionId, ignoreSession: cfg.ignoreSession,
-        streaming, normalizeVolatile: cfg.normalizeVolatile,
-      });
-      const candidates = db.all(
-        `SELECT components FROM semanticCacheEntries
-          WHERE ownerId = ? AND components IS NOT NULL AND expiresAt > ?
-          ORDER BY lastAccessedAt DESC LIMIT 50`,
-        [ownerId || "", iso(now)]
-      );
-      let best = null;
-      let bestScore = -1;
-      for (const c of candidates) {
-        let parsed;
-        try { parsed = JSON.parse(c.components); } catch { continue; }
-        if (!parsed || parsed.lane !== current.lane) continue;
-        const score = componentMatchCount(current, parsed);
-        if (score > bestScore) { bestScore = score; best = parsed; }
-      }
-      if (best) {
-        recordMissDiff(stats.missDiff, {
-          model: requestBody?.model || null,
-          classification: classifyMissDiff(current, best),
-          atIso: iso(now),
+    // Diagnostics + optional gated-similarity fallback. Diagnostics never
+    // change hit behavior; similarity only serves when enabled and the
+    // prefix (system/tools/params/historyHead/model) matches exactly.
+    if (cfg.missDiffEnabled || cfg.similarityEnabled) {
+      try {
+        const current = computeRequestComponents(requestBody, {
+          ownerId, sessionId, ignoreSession: cfg.ignoreSession,
+          streaming, normalizeVolatile: cfg.normalizeVolatile,
         });
-      } else {
-        stats.missDiff = stats.missDiff || emptyMissDiffStats();
-        stats.missDiff.analyzed = (stats.missDiff.analyzed || 0) + 1;
-        stats.missDiff.noCandidate = (stats.missDiff.noCandidate || 0) + 1;
-        stats.missDiff.lastAnalyzedAt = iso(now);
-      }
-      scheduleStatsFlush();
-    } catch { /* diagnostics fail-open */ }
+        const laneSet = cfg.sharedLanes ? ["json", "stream"] : [current.lane];
+        const candLimit = cfg.missDiffCandidates * (cfg.sharedLanes ? 2 : 1);
+        let candidates = [];
+        try {
+          // Indexed path first (compModel/compLastUser): closest candidates
+          // for this owner without scanning the whole recent window.
+          const indexed = db.all(
+            `SELECT components, model, keyHash, responseBody, contentType, statusCode, expiresAt FROM semanticCacheEntries
+              WHERE ownerId = ? AND components IS NOT NULL AND expiresAt > ? AND (compModel = ? OR compLastUser = ?)
+              ORDER BY lastAccessedAt DESC LIMIT ?`,
+            [ownerId || "", iso(now), current.model, current.lastUser, candLimit]
+          );
+          candidates = indexed;
+          if (candidates.length < candLimit) {
+            for (const c of db.all(
+              `SELECT components, model, keyHash, responseBody, contentType, statusCode, expiresAt FROM semanticCacheEntries
+                WHERE ownerId = ? AND components IS NOT NULL AND expiresAt > ?
+                ORDER BY lastAccessedAt DESC LIMIT ?`,
+              [ownerId || "", iso(now), candLimit]
+            )) {
+              if (candidates.length >= candLimit) break;
+              if (!candidates.some((x) => x.keyHash === c.keyHash)) candidates.push(c);
+            }
+          }
+        } catch {
+          candidates = db.all(
+            `SELECT components, model, keyHash, responseBody, contentType, statusCode, expiresAt FROM semanticCacheEntries
+              WHERE ownerId = ? AND components IS NOT NULL AND expiresAt > ?
+              ORDER BY lastAccessedAt DESC LIMIT ?`,
+            [ownerId || "", iso(now), candLimit]
+          );
+        }
+        let best = null;
+        let bestScore = -1;
+        for (const c of candidates) {
+          let parsed;
+          try { parsed = JSON.parse(c.components); } catch { continue; }
+          if (!parsed || !laneSet.includes(parsed.lane)) continue;
+          const score = componentMatchCount(current, parsed);
+          if (score > bestScore) { bestScore = score; best = parsed; }
+        }
+        if (best && cfg.missDiffEnabled) {
+          recordMissDiff(stats.missDiff, {
+            model: requestBody?.model || null,
+            classification: classifyMissDiff(current, best),
+            atIso: iso(now),
+          });
+        } else if (!best && cfg.missDiffEnabled) {
+          stats.missDiff = stats.missDiff || emptyMissDiffStats();
+          stats.missDiff.analyzed = (stats.missDiff.analyzed || 0) + 1;
+          stats.missDiff.noCandidate = (stats.missDiff.noCandidate || 0) + 1;
+          stats.missDiff.lastAnalyzedAt = iso(now);
+        }
+        if (cfg.similarityEnabled && current.lastUserText) {
+          const threshold = Math.min(0.99, Math.max(0.5, Number(settings?.semanticCacheSimilarityThreshold) || 0.85));
+          const curTokens = textTokens(current.lastUserText);
+          for (const c of candidates) {
+            let parsed;
+            try { parsed = JSON.parse(c.components); } catch { continue; }
+            if (!parsed || !laneSet.includes(parsed.lane)) continue;
+            if (parsed.system !== current.system || parsed.tools !== current.tools || parsed.params !== current.params || parsed.historyHead !== current.historyHead || parsed.model !== current.model) continue;
+            if (!c.expiresAt || Date.parse(c.expiresAt) <= now) continue;
+            const score = jaccard(curTokens, textTokens(parsed.lastUserText || ""));
+            if (score >= threshold) {
+              stats.hits++;
+              bumpLane({ streaming, requestBody, hit: true });
+              scheduleStatsFlush();
+              db.run(`UPDATE semanticCacheEntries SET lastAccessedAt = ? WHERE keyHash = ?`, [iso(now), c.keyHash]).catch?.(() => {});
+              return {
+                statusCode: c.statusCode || 200,
+                contentType: c.contentType || "application/json",
+                body: c.responseBody,
+                score,
+                similarityHit: true,
+                storedAsStream: parsed.lane === "stream",
+                needsConversion: parsed.lane !== current.lane,
+                keyHash: c.keyHash,
+              };
+            }
+          }
+        }
+        scheduleStatsFlush();
+      } catch { /* diagnostics/similarity fail-open */ }
+    }
     return null;
   }
 
@@ -285,6 +475,7 @@ export async function lookupSemanticCache({ ownerId, sessionId, requestBody, set
   }
   db.run(`UPDATE semanticCacheEntries SET lastAccessedAt = ? WHERE keyHash = ?`, [iso(now), keyHash]).catch?.(() => {});
   stats.hits++;
+  bumpLane({ streaming, requestBody, hit: true });
   scheduleStatsFlush();
   // Cost saved by this hit: price the avoided upstream call. Fire-and-forget
   // pricing (DB-backed, cached 5s) must never delay or break the replay.
@@ -329,26 +520,39 @@ export async function storeSemanticCache({ ownerId, sessionId, requestBody, mode
   const byteSize = Buffer.byteLength(responseBody, "utf8");
   if (byteSize === 0 || byteSize > cfg.maxEntryBytes) return false;
 
-  const keyHash = buildCacheKey(ownerId, sessionId, requestBody, { streaming, ignoreSession: cfg.ignoreSession, normalizeVolatile: cfg.normalizeVolatile });
+  // Admission: optionally skip likely one-shot growing agent turns (they
+  // almost never repeat verbatim; storing them only churns the budget).
+  if (cfg.admission === "agent-turns" && requestClassOf(requestBody) === "agent-turn") {
+    stats.skippedStores = (stats.skippedStores || 0) + 1;
+    scheduleStatsFlush();
+    return false;
+  }
+
+  const keyHash = buildCacheKey(ownerId, sessionId, requestBody, { streaming, ignoreSession: cfg.ignoreSession, normalizeVolatile: cfg.normalizeVolatile, deepNormalize: cfg.keyDeepNormalize, pruneDefaults: cfg.keyDefaultPrune });
   const now = Date.now();
   const db = await getAdapter();
   // Per-component hashes for miss-diff diagnostics (fail-open).
   let componentsJson = null;
+  let compModel = null;
+  let compLastUser = null;
   try {
-    componentsJson = JSON.stringify(computeRequestComponents(requestBody, {
+    const comps = computeRequestComponents(requestBody, {
       ownerId, sessionId, ignoreSession: cfg.ignoreSession,
       streaming, normalizeVolatile: cfg.normalizeVolatile,
-    }));
-  } catch { componentsJson = null; }
+    });
+    componentsJson = JSON.stringify(comps);
+    compModel = comps.model || null;
+    compLastUser = comps.lastUser || null;
+  } catch { /* diagnostics fail-open */ }
   db.run(
     `INSERT INTO semanticCacheEntries
-       (keyHash, ownerId, sessionId, model, provider, statusCode, contentType, responseBody, byteSize, createdAt, expiresAt, lastAccessedAt, components)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       (keyHash, ownerId, sessionId, model, provider, statusCode, contentType, responseBody, byteSize, createdAt, expiresAt, lastAccessedAt, components, compModel, compLastUser)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(keyHash) DO UPDATE SET
        statusCode = excluded.statusCode, contentType = excluded.contentType,
        responseBody = excluded.responseBody, byteSize = excluded.byteSize,
        expiresAt = excluded.expiresAt, lastAccessedAt = excluded.lastAccessedAt,
-       components = excluded.components`,
+       components = excluded.components, compModel = excluded.compModel, compLastUser = excluded.compLastUser`,
     [
       keyHash,
       ownerId || "",
@@ -360,9 +564,11 @@ export async function storeSemanticCache({ ownerId, sessionId, requestBody, mode
       responseBody,
       byteSize,
       iso(now),
-      iso(now + cfg.ttlMinutes * 60000),
+      iso(now + (streaming ? cfg.streamTtlMinutes : cfg.ttlMinutes) * 60000),
       iso(now),
       componentsJson,
+      compModel,
+      compLastUser,
     ]
   );
   stats.stores++;
@@ -437,8 +643,17 @@ export async function getSemanticCacheStats(settings) {
     lookups: stats.lookups,
     hits: stats.hits,
     stores: stats.stores,
+    skippedStores: stats.skippedStores || 0,
     evictions: stats.evictions,
     hitRate: stats.lookups ? stats.hits / stats.lookups : 0,
+    lanes: laneStatsSnapshot(),
+    admission: cfg.admission,
+    sharedLanes: cfg.sharedLanes,
+    similarityEnabled: cfg.similarityEnabled,
+    keyDeepNormalize: cfg.keyDeepNormalize,
+    keyDefaultPrune: cfg.keyDefaultPrune,
+    missDiffEnabled: cfg.missDiffEnabled,
+    streamTtlMinutes: cfg.streamTtlMinutes,
     // Persisted in kv (scope semanticCacheStats); survives restart.
     // Prompt-cache savings live in usageRepo.getCacheCostSaved instead.
     costSaved: stats.hitCostSaved,
@@ -450,7 +665,11 @@ export async function getSemanticCacheStats(settings) {
 
 // Test/reset helper: counters persisted in kv (scope semanticCacheStats).
 export function resetSemanticCacheStats() {
-  stats = { lookups: 0, hits: 0, stores: 0, evictions: 0, hitCostSaved: 0, hitTokensSaved: 0, hitCostPriced: 0, missDiff: emptyMissDiffStats() };
+  stats = {
+    lookups: 0, hits: 0, stores: 0, skippedStores: 0, evictions: 0,
+    hitCostSaved: 0, hitTokensSaved: 0, hitCostPriced: 0,
+    missDiff: emptyMissDiffStats(), lanes: emptyLaneStats(),
+  };
   statsDirty = false;
   if (statsFlushTimer) { clearTimeout(statsFlushTimer); statsFlushTimer = null; }
 }

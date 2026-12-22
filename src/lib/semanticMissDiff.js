@@ -69,6 +69,43 @@ function stripVolatile(body) {
   return out;
 }
 
+/** Classify a request for metrics/admission: stateless retry vs growing agent turn. */
+export function requestClassOf(requestBody) {
+  const body = requestBody && typeof requestBody === "object" ? requestBody : {};
+  const items = Array.isArray(body.messages) ? body.messages : Array.isArray(body.input) ? body.input : null;
+  if (!Array.isArray(items)) return "unknown";
+  const history = items.filter((i) => !isSystemItem(i));
+  if (history.length <= 2) return "stateless";
+  const hasToolCall = history.some((i) => i && typeof i === "object" && (Array.isArray(i.tool_calls) || i.role === "tool"));
+  return hasToolCall ? "agent-turn" : "stateless";
+}
+
+function lastUserTextOf(items) {
+  const last = [...items].reverse().find((i) => i && typeof i === "object" && i.role === "user");
+  if (!last) return "";
+  const c = last.content;
+  if (typeof c === "string") return c;
+  if (Array.isArray(c)) return c.map((p) => (typeof p === "string" ? p : p?.text || "")).join(" ");
+  return c == null ? "" : String(c);
+}
+
+/** Token set of a text for the gated Jaccard similarity fallback. */
+export function textTokens(text) {
+  const words = String(text || "").toLowerCase().match(/[a-z0-9]+/g) || [];
+  const lower = String(text || "").toLowerCase();
+  const chars = new Set();
+  for (let i = 0; i + 2 < lower.length; i++) chars.add(lower.slice(i, i + 3));
+  return new Set([...words, ...chars]);
+}
+
+export function jaccard(a, b) {
+  if (!a?.size || !b?.size) return 0;
+  let inter = 0;
+  const [small, big] = a.size <= b.size ? [a, b] : [b, a];
+  for (const t of small) if (big.has(t)) inter++;
+  return inter / (a.size + b.size - inter);
+}
+
 function cleanMessage(item) {
   if (!item || typeof item !== "object" || Array.isArray(item)) return item;
   const out = { ...item };
@@ -184,6 +221,7 @@ export function computeRequestComponents(requestBody, { ownerId = "", sessionId 
     historyHead: hashOf(historyHead),
     historyItems: itemHashes(historyItems),
     lastUser: hashOf(lastUser ? (lastUser.content ?? null) : null),
+    lastUserText: lastUserTextOf(historyItems).slice(0, 4000),
     messageCount: historyItems.length,
     params: hashOf(params),
     nullNorm: hashOf(pruneNulls(body)),
