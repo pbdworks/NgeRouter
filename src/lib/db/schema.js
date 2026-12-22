@@ -3,7 +3,7 @@
 // pre-change safety backup in migrate.js: when the stored version is lower,
 // one lightweight DB backup is taken before applying schema changes. Forgetting
 // to bump only skips that backup — it does NOT break the additive auto-sync.
-export const SCHEMA_VERSION = 4;
+export const SCHEMA_VERSION = 5;
 
 export const PRAGMA_SQL = `
 PRAGMA journal_mode = WAL;
@@ -126,11 +126,16 @@ export const TABLES = {
       lastAccessedAt: "TEXT NOT NULL",
       // Per-component request hashes for miss-diff diagnostics (JSON).
       components: "TEXT",
+      // Extracted component hashes for indexed candidate lookup (JSON, nullable).
+      compModel: "TEXT",
+      compLastUser: "TEXT",
     },
     indexes: [
       "CREATE INDEX IF NOT EXISTS idx_sce_expires ON semanticCacheEntries(expiresAt)",
       "CREATE INDEX IF NOT EXISTS idx_sce_created ON semanticCacheEntries(createdAt DESC)",
       "CREATE INDEX IF NOT EXISTS idx_sce_owner ON semanticCacheEntries(ownerId)",
+      "CREATE INDEX IF NOT EXISTS idx_sce_comp_model ON semanticCacheEntries(ownerId, compModel)",
+      "CREATE INDEX IF NOT EXISTS idx_sce_comp_last ON semanticCacheEntries(ownerId, compLastUser)",
     ],
   },
   // CloudPrice model/pricing snapshot fetched once at boot (no polling).
