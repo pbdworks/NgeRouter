@@ -503,6 +503,10 @@ export async function lookupSemanticCache({ ownerId, sessionId, requestBody, set
     contentType: row.contentType || "application/json",
     body: row.responseBody,
     score: 1.0,
+    // Shared-lane exact hit: the stored entry may live in the alternate lane;
+    // the handler must convert its payload to the requested lane's format.
+    storedAsStream: servedLane === "stream",
+    needsConversion: servedLane !== laneKey(streaming),
   };
 }
 
