@@ -1,3 +1,11 @@
+# v0.8.4 (2026-12-22)
+
+## Changes
+- **Local semantic cache diagnostics**: miss-diff analyzer (`src/lib/semanticMissDiff.js`) partitions canonical requests (identity/model/system/tools/history/params + structural hashes) and, on miss, classifies the closest stored entry. Aggregates persist in stats kv (`stats.missDiff`, `GET /api/cache`) with a Miss diagnostics card on `/dashboard/cache`. Schema v3→v4 (additive `components` column). Key and hit/miss behavior unchanged.
+- **Cache improvements (opt-in settings, default off unless noted)**: `semanticCacheMissDiffEnabled` (default on) + candidate cap; per-lane (json/stream) and per-class (stateless/agent-turn) hit stats as `stats.lanes`; admission policy `semanticCacheAdmission=agent-turns` skips storing one-shot agent turns (`stats.skippedStores`); indexed candidate lookup via `compModel`/`compLastUser` columns + owner-scoped indexes (schema v4→v5); `semanticCacheKeyDeepNormalize` strips tool-call ids/nulls and sorts tools in the cache key (arguments/history still distinguish), `semanticCacheKeyDefaultPrune` drops documented defaults; `semanticCacheSharedLanes` serves stream↔JSON from one entry via payload conversion; `semanticCacheSimilarityEnabled` Jaccard fallback gated on identical system/tools/params/historyHead/model prefix (local, no embeddings); `semanticCacheStreamTTL` shorter stream-entry TTL.
+- **Fix**: shared-lane exact hits now flag `needsConversion` so the alternate lane's payload is converted instead of served raw (stream entry to JSON client and vice versa).
+- Live instances may enable deep normalization, shared lanes and similarity via settings (verified end-to-end on the maintainer laptop; defaults in code remain off).
+
 # v0.8.3 (2026-12-20)
 
 ## Changes
