@@ -12,6 +12,100 @@ function pct(v) {
   return `${(v * 100).toFixed(1)}%`;
 }
 
+const MISS_COMPONENT_LABELS = {
+  identity: "Identity (owner/session)",
+  model: "Model",
+  system: "System prompt",
+  tools: "Tools",
+  history: "History",
+  params: "Params (temp/top_p/dll.)",
+};
+
+const MISS_SUBREASON_LABELS = {
+  toolCallIds: "Hanya beda id tool-call (tool_calls[].id / tool_call_id / call_id)",
+  nullVsAbsent: "Hanya beda field null vs tidak dikirim",
+  toolsOrder: "Tools sama, urutan saja berbeda",
+  historyGrew: "Percakapan bertambah satu turn (history lama adalah prefix)",
+  historyPrefixChanged: "History berubah di tengah (bukan sekadar bertambah)",
+  lastUserDiffers: "Prefix sama, pesan terakhir berubah",
+};
+
+function MissDiffCard({ missDiff }) {
+  const analyzed = missDiff?.analyzed ?? 0;
+  const byComponent = missDiff?.byComponent || {};
+  const bySubReason = missDiff?.bySubReason || {};
+  const topComponents = Object.entries(byComponent)
+    .filter(([, n]) => n > 0)
+    .sort((a, b) => b[1] - a[1]);
+  const topSubReasons = Object.entries(bySubReason)
+    .filter(([, n]) => n > 0)
+    .sort((a, b) => b[1] - a[1]);
+
+  return (
+    <Card padding="none" className="overflow-hidden">
+      <div className="flex flex-wrap items-center justify-between gap-2 px-5 pb-2 pt-4">
+        <h2 className="text-base font-semibold text-text-main">Miss diagnostics</h2>
+        <Badge variant="neutral" size="sm">
+          {analyzed.toLocaleString()} miss teranalisis{missDiff?.noCandidate ? ` · ${missDiff.noCandidate.toLocaleString()} tanpa kandidat` : ""}
+        </Badge>
+      </div>
+      <p className="px-5 pb-3 text-xs text-text-muted">
+        Mengapa lookup text{`'`}s meleset: pada setiap miss, komponen request saat ini dibandingkan dengan entry tersimpan terdekat (owner + lane sama).
+        Komponen = identity · model · system · tools · history · params, ditambah sub-alasan struktural.
+      </p>
+      {analyzed === 0 ? (
+        <p className="px-5 pb-5 text-sm text-text-muted">
+          Belum ada miss yang teranalisis. Kirim beberapa request berbeda — setiap miss dicatat di sini (tidak mengubah perilaku cache).
+        </p>
+      ) : (
+        <div className="grid grid-cols-1 gap-4 px-5 pb-4 sm:grid-cols-2">
+          <div>
+            <div className="mb-2 text-xs font-semibold uppercase tracking-wider text-text-muted">Komponen yang beda</div>
+            {topComponents.length === 0 ? (
+              <p className="text-sm text-text-muted">—</p>
+            ) : (
+              <div className="flex flex-col gap-1.5">
+                {topComponents.map(([key, n]) => (
+                  <div key={key} className="flex items-center gap-2 text-sm">
+                    <span className="w-44 shrink-0 truncate text-text-main">{MISS_COMPONENT_LABELS[key] || key}</span>
+                    <span className="h-2 flex-1 overflow-hidden rounded bg-border-subtle">
+                      <span className="block h-full bg-amber-500" style={{ width: `${Math.min(100, (n / analyzed) * 100)}%` }} />
+                    </span>
+                    <span className="w-20 shrink-0 text-right tabular-nums text-text-muted">{n.toLocaleString()} ({pct(n / analyzed)})</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+          <div>
+            <div className="mb-2 text-xs font-semibold uppercase tracking-wider text-text-muted">Sub-alasan terstruktur</div>
+            {topSubReasons.length === 0 ? (
+              <p className="text-sm text-text-muted">—</p>
+            ) : (
+              <div className="flex flex-col gap-1.5">
+                {topSubReasons.map(([key, n]) => (
+                  <div key={key} className="flex items-center gap-2 text-sm">
+                    <span className="min-w-0 flex-1 truncate text-text-main" title={MISS_SUBREASON_LABELS[key] || key}>{MISS_SUBREASON_LABELS[key] || key}</span>
+                    <span className="shrink-0 tabular-nums text-text-muted">{n.toLocaleString()} ({pct(n / analyzed)})</span>
+                  </div>
+                ))}
+              </div>
+            )}
+            <p className="mt-2 text-xs text-text-muted">
+              Sub-alasan &ldquo;aman&rdquo; (toolCallIds, nullVsAbsent, toolsOrder) = miss yang bisa diubah jadi hit hanya dengan normalisasi key — tanpa risiko false positive.
+            </p>
+          </div>
+        </div>
+      )}
+      {missDiff?.lastAnalyzedAt ? (
+        <div className="border-t border-border-subtle px-5 py-2.5 text-xs text-text-muted">
+          Terakhir dianalisis {new Date(missDiff.lastAnalyzedAt).toLocaleString()}
+        </div>
+      ) : null}
+    </Card>
+  );
+}
+
 function fmtBytes(n) {
   if (!n) return "0 B";
   const units = ["B", "KiB", "MiB", "GiB"];
@@ -144,6 +238,8 @@ export default function SemanticCacheClient() {
           </span>
         </div>
       </Card>
+
+      <MissDiffCard missDiff={stats.missDiff} />
 
       <Card padding="none" className="overflow-hidden">
         <h2 className="px-5 pb-2 pt-4 text-base font-semibold text-text-main">Entries</h2>

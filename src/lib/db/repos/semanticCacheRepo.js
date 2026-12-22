@@ -1,6 +1,10 @@
 import { createHash } from "node:crypto";
 import { getAdapter } from "../driver.js";
 import { getSettings } from "./settingsRepo.js";
+import {
+  computeRequestComponents, classifyMissDiff, componentMatchCount,
+  emptyMissDiffStats, recordMissDiff,
+} from "@/lib/semanticMissDiff.js";
 
 // Local response cache — ported from 9routerX `internal/semanticcache`.
 // Default mode is exact-match: the key is a SHA-256 over ownerID + sessionID
@@ -20,7 +24,7 @@ const DEFAULT_MAX_ENTRIES = 1000;
 const DEFAULT_MAX_BYTES = 64 * 1024 * 1024;
 const DEFAULT_MAX_ENTRY_BYTES = 512 * 1024;
 
-let stats = { lookups: 0, hits: 0, stores: 0, evictions: 0, hitCostSaved: 0, hitTokensSaved: 0, hitCostPriced: 0 };
+let stats = { lookups: 0, hits: 0, stores: 0, evictions: 0, hitCostSaved: 0, hitTokensSaved: 0, hitCostPriced: 0, missDiff: emptyMissDiffStats() };
 let statsLoaded = false;
 let statsLoadPromise = null;
 let statsDirty = false;
@@ -51,6 +55,10 @@ function loadSemanticCacheStats() {
         if (row) {
           const saved = JSON.parse(row.value);
           for (const k of Object.keys(stats)) {
+            if (k === "missDiff") {
+              if (saved?.missDiff && typeof saved.missDiff === "object") stats.missDiff = saved.missDiff;
+              continue;
+            }
             const n = Number(saved?.[k]);
             if (Number.isFinite(n) && n > 0) stats[k] = n;
           }
@@ -231,7 +239,45 @@ export async function lookupSemanticCache({ ownerId, sessionId, requestBody, set
   const db = await getAdapter();
   const now = Date.now();
   const row = db.get(`SELECT * FROM semanticCacheEntries WHERE keyHash = ?`, [keyHash]);
-  if (!row) return null;
+  if (!row) {
+    // Diagnostics only: explain the miss against the closest stored entry for
+    // this owner+lane. Never changes hit/miss behavior; capped + fail-open.
+    try {
+      const current = computeRequestComponents(requestBody, {
+        ownerId, sessionId, ignoreSession: cfg.ignoreSession,
+        streaming, normalizeVolatile: cfg.normalizeVolatile,
+      });
+      const candidates = db.all(
+        `SELECT components FROM semanticCacheEntries
+          WHERE ownerId = ? AND components IS NOT NULL AND expiresAt > ?
+          ORDER BY lastAccessedAt DESC LIMIT 50`,
+        [ownerId || "", iso(now)]
+      );
+      let best = null;
+      let bestScore = -1;
+      for (const c of candidates) {
+        let parsed;
+        try { parsed = JSON.parse(c.components); } catch { continue; }
+        if (!parsed || parsed.lane !== current.lane) continue;
+        const score = componentMatchCount(current, parsed);
+        if (score > bestScore) { bestScore = score; best = parsed; }
+      }
+      if (best) {
+        recordMissDiff(stats.missDiff, {
+          model: requestBody?.model || null,
+          classification: classifyMissDiff(current, best),
+          atIso: iso(now),
+        });
+      } else {
+        stats.missDiff = stats.missDiff || emptyMissDiffStats();
+        stats.missDiff.analyzed = (stats.missDiff.analyzed || 0) + 1;
+        stats.missDiff.noCandidate = (stats.missDiff.noCandidate || 0) + 1;
+        stats.missDiff.lastAnalyzedAt = iso(now);
+      }
+      scheduleStatsFlush();
+    } catch { /* diagnostics fail-open */ }
+    return null;
+  }
 
   if (Date.parse(row.expiresAt) <= now) {
     db.run(`DELETE FROM semanticCacheEntries WHERE keyHash = ?`, [keyHash]);
@@ -286,14 +332,23 @@ export async function storeSemanticCache({ ownerId, sessionId, requestBody, mode
   const keyHash = buildCacheKey(ownerId, sessionId, requestBody, { streaming, ignoreSession: cfg.ignoreSession, normalizeVolatile: cfg.normalizeVolatile });
   const now = Date.now();
   const db = await getAdapter();
+  // Per-component hashes for miss-diff diagnostics (fail-open).
+  let componentsJson = null;
+  try {
+    componentsJson = JSON.stringify(computeRequestComponents(requestBody, {
+      ownerId, sessionId, ignoreSession: cfg.ignoreSession,
+      streaming, normalizeVolatile: cfg.normalizeVolatile,
+    }));
+  } catch { componentsJson = null; }
   db.run(
     `INSERT INTO semanticCacheEntries
-       (keyHash, ownerId, sessionId, model, provider, statusCode, contentType, responseBody, byteSize, createdAt, expiresAt, lastAccessedAt)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       (keyHash, ownerId, sessionId, model, provider, statusCode, contentType, responseBody, byteSize, createdAt, expiresAt, lastAccessedAt, components)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(keyHash) DO UPDATE SET
        statusCode = excluded.statusCode, contentType = excluded.contentType,
        responseBody = excluded.responseBody, byteSize = excluded.byteSize,
-       expiresAt = excluded.expiresAt, lastAccessedAt = excluded.lastAccessedAt`,
+       expiresAt = excluded.expiresAt, lastAccessedAt = excluded.lastAccessedAt,
+       components = excluded.components`,
     [
       keyHash,
       ownerId || "",
@@ -307,6 +362,7 @@ export async function storeSemanticCache({ ownerId, sessionId, requestBody, mode
       iso(now),
       iso(now + cfg.ttlMinutes * 60000),
       iso(now),
+      componentsJson,
     ]
   );
   stats.stores++;
@@ -388,12 +444,13 @@ export async function getSemanticCacheStats(settings) {
     costSaved: stats.hitCostSaved,
     tokensSaved: stats.hitTokensSaved,
     costPricedHits: stats.hitCostPriced,
+    missDiff: stats.missDiff || emptyMissDiffStats(),
   };
 }
 
 // Test/reset helper: counters persisted in kv (scope semanticCacheStats).
 export function resetSemanticCacheStats() {
-  stats = { lookups: 0, hits: 0, stores: 0, evictions: 0, hitCostSaved: 0, hitTokensSaved: 0, hitCostPriced: 0 };
+  stats = { lookups: 0, hits: 0, stores: 0, evictions: 0, hitCostSaved: 0, hitTokensSaved: 0, hitCostPriced: 0, missDiff: emptyMissDiffStats() };
   statsDirty = false;
   if (statsFlushTimer) { clearTimeout(statsFlushTimer); statsFlushTimer = null; }
 }

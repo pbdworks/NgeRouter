@@ -171,6 +171,123 @@ describe("semantic cache key", () => {
   });
 });
 
+describe("semantic miss-diff diagnostics", () => {
+  const base = {
+    model: "m",
+    messages: [
+      { role: "system", content: "sys" },
+      { role: "user", content: "hello" },
+    ],
+  };
+  const opts = { ownerId: "o", sessionId: "s", normalizeVolatile: true };
+
+  it("identical requests produce identical components (no differing parts)", async () => {
+    const { computeRequestComponents, classifyMissDiff } = await import("../../src/lib/semanticMissDiff.js");
+    const a = computeRequestComponents(base, opts);
+    const b = computeRequestComponents(base, opts);
+    expect(a).toEqual(b);
+    expect(classifyMissDiff(a, b).differingComponents).toEqual([]);
+  });
+
+  it("flags tool-call ids as the only difference when ids differ", async () => {
+    const { computeRequestComponents, classifyMissDiff } = await import("../../src/lib/semanticMissDiff.js");
+    const withTools = (id) => ({
+      ...base,
+      tools: [{ type: "function", function: { name: "read" } }],
+      messages: [
+        ...base.messages,
+        { role: "assistant", content: null, tool_calls: [{ id, type: "function", function: { name: "read", arguments: "{}" } }] },
+        { role: "tool", tool_call_id: id, content: "file contents" },
+        { role: "user", content: "thanks" },
+      ],
+    });
+    const a = computeRequestComponents(withTools("call_1"), opts);
+    const b = computeRequestComponents(withTools("call_2"), opts);
+    const diff = classifyMissDiff(a, b);
+    expect(diff.differingComponents).toEqual(["history"]);
+    expect(diff.subReasons).toContain("toolCallIds");
+    expect(a.historyNoToolIds).toBe(b.historyNoToolIds);
+  });
+
+  it("flags null-vs-absent fields", async () => {
+    const { computeRequestComponents, classifyMissDiff } = await import("../../src/lib/semanticMissDiff.js");
+    const a = computeRequestComponents(base, opts);
+    const b = computeRequestComponents({ ...base, temperature: null }, opts);
+    const diff = classifyMissDiff(a, b);
+    expect(diff.differingComponents).toContain("params");
+    expect(diff.subReasons).toContain("nullVsAbsent");
+    expect(a.nullNorm).toBe(b.nullNorm);
+  });
+
+  it("flags tools reordering (same tools, different order)", async () => {
+    const { computeRequestComponents, classifyMissDiff } = await import("../../src/lib/semanticMissDiff.js");
+    const t1 = { type: "function", function: { name: "alpha" } };
+    const t2 = { type: "function", function: { name: "beta" } };
+    const a = computeRequestComponents({ ...base, tools: [t1, t2] }, opts);
+    const b = computeRequestComponents({ ...base, tools: [t2, t1] }, opts);
+    const diff = classifyMissDiff(a, b);
+    expect(diff.differingComponents).toEqual(["tools"]);
+    expect(diff.subReasons).toContain("toolsOrder");
+  });
+
+  it("flags history growth vs mid-history edits", async () => {
+    const { computeRequestComponents, classifyMissDiff } = await import("../../src/lib/semanticMissDiff.js");
+    const turn1 = computeRequestComponents(base, opts);
+    const grown = computeRequestComponents({
+      ...base,
+      messages: [...base.messages, { role: "assistant", content: "hi there" }],
+    }, opts);
+    const grownDiff = classifyMissDiff(grown, turn1);
+    expect(grownDiff.differingComponents).toContain("history");
+    expect(grownDiff.subReasons).toContain("historyGrew");
+
+    const edited = computeRequestComponents({
+      ...base,
+      messages: [
+        { role: "system", content: "sys" },
+        { role: "user", content: "hello, edited" },
+      ],
+    }, opts);
+    const editedDiff = classifyMissDiff(edited, turn1);
+    expect(editedDiff.differingComponents).toContain("history");
+    expect(editedDiff.subReasons).toContain("lastUserDiffers");
+    expect(editedDiff.subReasons).not.toContain("historyGrew");
+  });
+
+  it("namespaces lane and ignores session when configured", async () => {
+    const { computeRequestComponents } = await import("../../src/lib/semanticMissDiff.js");
+    const json = computeRequestComponents(base, { ...opts, streaming: false });
+    const stream = computeRequestComponents(base, { ...opts, streaming: true });
+    expect(json.lane).toBe("json");
+    expect(stream.lane).toBe("stream");
+    expect(json.identity).not.toBe(stream.identity);
+    const s1 = computeRequestComponents(base, { ...opts, sessionId: "s1", ignoreSession: true });
+    const s2 = computeRequestComponents(base, { ...opts, sessionId: "s2", ignoreSession: true });
+    expect(s1.identity).toBe(s2.identity);
+  });
+
+  it("aggregates counters and caps samples newest-first", async () => {
+    const { emptyMissDiffStats, recordMissDiff } = await import("../../src/lib/semanticMissDiff.js");
+    const agg = emptyMissDiffStats();
+    recordMissDiff(agg, {
+      model: "m",
+      classification: { differingComponents: ["history", "tools"], subReasons: ["toolCallIds"] },
+      atIso: "2026-01-01T00:00:00.000Z",
+    });
+    recordMissDiff(agg, {
+      model: "m",
+      classification: { differingComponents: ["system"], subReasons: [] },
+      atIso: "2026-01-01T00:01:00.000Z",
+    });
+    expect(agg.analyzed).toBe(2);
+    expect(agg.byComponent.history).toBe(1);
+    expect(agg.byComponent.system).toBe(1);
+    expect(agg.bySubReason.toolCallIds).toBe(1);
+    expect(agg.samples[0].at).toBe("2026-01-01T00:01:00.000Z");
+    expect(agg.lastAnalyzedAt).toBe("2026-01-01T00:01:00.000Z");
+  });
+});
+
 describe("semantic cache counters persistence (kv)", () => {
   it("flush writes ttl-consistent kv row; reset clears in-memory counters", async () => {
     // No DB adapter in unit env: load flushes to 0 and must not throw.
