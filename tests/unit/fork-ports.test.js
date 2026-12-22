@@ -169,6 +169,110 @@ describe("semantic cache key", () => {
     expect(buildCacheKey("o", "s", { ...base, temperature: 0.2 }, { normalizeVolatile: true }))
       .not.toBe(buildCacheKey("o", "s", { ...base, temperature: 0.7 }, { normalizeVolatile: true }));
   });
+
+  it("deepNormalize strips tool-call ids + nulls and sorts tools; off by default", async () => {
+    const { buildCacheKey } = await import("../../src/lib/db/repos/semanticCacheRepo.js");
+    const withCall = (id, toolsOrder, withNull) => ({
+      model: "m",
+      messages: [
+        { role: "user", content: "read" },
+        { role: "assistant", content: null, tool_calls: [{ id, type: "function", function: { name: "alpha", arguments: "{}" } }] },
+        { role: "tool", tool_call_id: id, content: "data" },
+      ],
+      tools: toolsOrder,
+      ...(withNull ? { temperature: null } : {}),
+    });
+    const tA = { type: "function", function: { name: "alpha" } };
+    const tB = { type: "function", function: { name: "beta" } };
+    const a = withCall("call_1", [tA, tB], true);
+    const b = withCall("call_2", [tB, tA], false);
+    const deep = { deepNormalize: true, normalizeVolatile: true };
+    expect(buildCacheKey("o", "s", a, deep)).toBe(buildCacheKey("o", "s", b, deep));
+    // Deep off (default): ids/orderings still distinguish.
+    expect(buildCacheKey("o", "s", a, { normalizeVolatile: true }))
+      .not.toBe(buildCacheKey("o", "s", b, { normalizeVolatile: true }));
+    // Tool arguments are semantic: different args still miss even deep-on.
+    const c = withCall("call_1", [tA, tB], true);
+    c.messages[1].tool_calls[0].function.arguments = '{"path":"other"}';
+    expect(buildCacheKey("o", "s", a, deep)).not.toBe(buildCacheKey("o", "s", c, deep));
+  });
+
+  it("pruneDefaults drops only documented default values", async () => {
+    const { buildCacheKey } = await import("../../src/lib/db/repos/semanticCacheRepo.js");
+    const plain = { model: "m", messages: [{ role: "user", content: "hi" }] };
+    const withDefaults = { ...plain, temperature: 1, top_p: 1 };
+    expect(buildCacheKey("o", "s", withDefaults, { pruneDefaults: true }))
+      .toBe(buildCacheKey("o", "s", plain, { pruneDefaults: true }));
+    expect(buildCacheKey("o", "s", { ...plain, temperature: 0.4 }, { pruneDefaults: true }))
+      .not.toBe(buildCacheKey("o", "s", plain, { pruneDefaults: true }));
+  });
+});
+
+describe("semantic cache improvements (lanes/admission/similarity)", () => {
+  const toolTurn = {
+    model: "m",
+    messages: [
+      { role: "system", content: "sys" },
+      { role: "user", content: "read it" },
+      { role: "assistant", content: null, tool_calls: [{ id: "c1", type: "function", function: { name: "read", arguments: "{}" } }] },
+      { role: "tool", tool_call_id: "c1", content: "data" },
+      { role: "user", content: "summarize" },
+    ],
+  };
+  const simpleTurn = { model: "m", messages: [{ role: "user", content: "hello" }] };
+
+  it("requestClassOf separates stateless retries from growing agent turns", async () => {
+    const { requestClassOf } = await import("../../src/lib/semanticMissDiff.js");
+    expect(requestClassOf(simpleTurn)).toBe("stateless");
+    expect(requestClassOf(toolTurn)).toBe("agent-turn");
+    expect(requestClassOf({})).toBe("unknown");
+    expect(requestClassOf(null)).toBe("unknown");
+  });
+
+  it("Jaccard text similarity is symmetric and bounded", async () => {
+    const { textTokens, jaccard } = await import("../../src/lib/semanticMissDiff.js");
+    const a = textTokens("Please summarize this document for me");
+    const b = textTokens("please summarize this document for me!");
+    const c = textTokens("completely unrelated content about weather");
+    expect(jaccard(a, b)).toBeGreaterThan(0.9);
+    expect(jaccard(a, a)).toBe(1);
+    expect(jaccard(a, c)).toBeLessThan(0.3);
+    expect(jaccard(new Set(), a)).toBe(0);
+  });
+
+  it("stream<->JSON lane conversion round-trips a completion", async () => {
+    const { aggregateStreamToJson, jsonToStream } = await import("../../src/lib/semanticSse.js");
+    const sse = [
+      'data: {"id":"chatcmpl-1","object":"chat.completion.chunk","created":1,"model":"m","choices":[{"index":0,"delta":{"role":"assistant","content":"Hel"},"finish_reason":null}]}\n\n',
+      'data: {"id":"chatcmpl-1","object":"chat.completion.chunk","created":1,"model":"m","choices":[{"index":0,"delta":{"content":"lo"},"finish_reason":null}]}\n\n',
+      'data: {"id":"chatcmpl-1","object":"chat.completion.chunk","created":1,"model":"m","choices":[{"index":0,"delta":{},"finish_reason":"stop"}],"usage":{"prompt_tokens":3,"completion_tokens":2,"total_tokens":5}}\n\n',
+      "data: [DONE]\n\n",
+    ].join("");
+    const json = aggregateStreamToJson(sse);
+    expect(json).toBeTruthy();
+    const parsed = JSON.parse(json);
+    expect(parsed.choices[0].message.content).toBe("Hello");
+    expect(parsed.usage.total_tokens).toBe(5);
+    const back = jsonToStream(json);
+    expect(back).toContain("data: [DONE]");
+    expect(back).toContain("Hello");
+    expect(aggregateStreamToJson("garbage")).toBeNull();
+    expect(jsonToStream("not json")).toBeNull();
+  });
+
+  it("tool-call deltas aggregate into tool_calls", async () => {
+    const { aggregateStreamToJson } = await import("../../src/lib/semanticSse.js");
+    const sse = [
+      'data: {"id":"x","model":"m","choices":[{"index":0,"delta":{"role":"assistant","tool_calls":[{"index":0,"id":"call_9","type":"function","function":{"name":"read","arguments":""}}]},"finish_reason":null}]}\n\n',
+      'data: {"id":"x","model":"m","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"{\\"path\\":\\"a.txt\\"}"}}]},"finish_reason":"tool_calls"}]}\n\n',
+      "data: [DONE]\n\n",
+    ].join("");
+    const parsed = JSON.parse(aggregateStreamToJson(sse));
+    const tcs = parsed.choices[0].message.tool_calls;
+    expect(tcs).toHaveLength(1);
+    expect(tcs[0].id).toBe("call_9");
+    expect(tcs[0].function.arguments).toBe('{"path":"a.txt"}');
+  });
 });
 
 describe("semantic miss-diff diagnostics", () => {

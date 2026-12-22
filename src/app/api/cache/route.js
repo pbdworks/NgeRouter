@@ -135,6 +135,8 @@ export async function POST(request) {
     streaming,
     ignoreSession: settings.semanticCacheIgnoreSession === true,
     normalizeVolatile: settings.semanticCacheNormalizeVolatile !== false,
+    deepNormalize: settings.semanticCacheKeyDeepNormalize === true,
+    pruneDefaults: settings.semanticCacheKeyDefaultPrune === true,
   });
   return NextResponse.json({ success: true, keyHash, ownerId, sessionId, streaming, model });
 }
