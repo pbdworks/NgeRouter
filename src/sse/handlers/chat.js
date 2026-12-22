@@ -12,7 +12,7 @@ import { getSettings } from "@/lib/localDb";
 import {
   lookupSemanticCache, storeSemanticCache,
 } from "@/lib/db/repos/semanticCacheRepo.js";
-import { createSseReplayResponse, wrapStreamingResponseForCache } from "@/lib/semanticSse.js";
+import { createSseReplayResponse, wrapStreamingResponseForCache, aggregateStreamToJson, jsonToStream } from "@/lib/semanticSse.js";
 import { getModelInfo, getComboModels } from "../services/model.js";
 import { handleChatCore } from "open-sse/handlers/chatCore.js";
 import { DEFAULT_HEADROOM_URL } from "@/lib/headroom/detect";
@@ -142,17 +142,35 @@ export async function handleChat(request, clientRawRequest = null) {
     : null;
   if (semanticHit) {
     const simScore = Number(semanticHit.similarity ?? semanticHit.score ?? 1);
-    log.info("CHAT", `Semantic cache HIT model=${originalModel} score=${simScore.toFixed(4)} lane=${isStreamingRequest ? "stream" : "json"}`);
+    log.info("CHAT", `Semantic cache HIT model=${originalModel} score=${simScore.toFixed(4)} lane=${isStreamingRequest ? "stream" : "json"}${semanticHit.needsConversion ? " converted" : ""}${semanticHit.similarityHit ? " similarity" : ""}`);
     const hitHeaders = {
       "Content-Type": semanticHit.contentType || (isStreamingRequest ? "text/event-stream; charset=utf-8" : "application/json"),
       "X-Cache": "HIT",
       "X-Semantic-Similarity": simScore.toFixed(4),
     };
     if (isStreamingRequest) {
-      return createSseReplayResponse(semanticHit.body, {
+      let payload = semanticHit.body;
+      let ct = hitHeaders["Content-Type"];
+      if (semanticHit.needsConversion && !semanticHit.storedAsStream) {
+        const converted = jsonToStream(semanticHit.body);
+        if (converted) { payload = converted; ct = "text/event-stream; charset=utf-8"; }
+      }
+      return createSseReplayResponse(payload, {
         status: semanticHit.statusCode || 200,
-        headers: hitHeaders,
+        headers: { ...hitHeaders, "Content-Type": ct },
       });
+    }
+    // JSON request served from a stored stream entry (shared lane or
+    // similarity): aggregate deltas; fall back to the raw body if the
+    // conversion is not clean (non-OpenAI chunk shapes).
+    if (semanticHit.needsConversion && semanticHit.storedAsStream) {
+      const aggregated = aggregateStreamToJson(semanticHit.body);
+      if (aggregated) {
+        return new Response(aggregated, {
+          status: semanticHit.statusCode || 200,
+          headers: { ...hitHeaders, "Content-Type": "application/json" },
+        });
+      }
     }
     return new Response(semanticHit.body, {
       status: semanticHit.statusCode || 200,

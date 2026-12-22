@@ -34,6 +34,132 @@ export function splitSseEvents(body) {
   return events;
 }
 
+// --- Shared-lane conversion -------------------------------------------------
+// One stored intent can serve both lanes when a payload converts cleanly.
+// Stream -> JSON: aggregate the final choice from streamed deltas (OpenAI
+// chat.completion passthrough; returns null for anything else).
+// JSON -> Stream: emit one content delta + [DONE] from a stored completion.
+
+function parseDataEvents(body) {
+  const chunks = [];
+  for (const ev of splitSseEvents(body)) {
+    for (const line of ev.split(/\r?\n/)) {
+      if (!line.startsWith("data:")) continue;
+      const payload = line.slice(5).trim();
+      if (!payload || payload === "[DONE]") continue;
+      try { chunks.push(JSON.parse(payload)); } catch { /* keep-going */ }
+    }
+  }
+  return chunks;
+}
+
+export function aggregateStreamToJson(body) {
+  try {
+    const chunks = parseDataEvents(body);
+    if (!chunks.length) return null;
+    let id = null;
+    let created = null;
+    let model = null;
+    let systemFingerprint;
+    let usage = null;
+    const toolCalls = new Map();
+    const choices = new Map();
+    for (const chunk of chunks) {
+      if (!chunk || typeof chunk !== "object") continue;
+      id = id || chunk.id || null;
+      created = created ?? chunk.created ?? null;
+      model = model || chunk.model || null;
+      if (chunk.system_fingerprint !== undefined) systemFingerprint = chunk.system_fingerprint;
+      if (chunk.usage) usage = chunk.usage;
+      for (const ch of chunk.choices || []) {
+        const idx = ch.index ?? 0;
+        if (!choices.has(idx)) choices.set(idx, { role: "assistant", content: "", reasoning: "", toolCalls: new Map(), finishReason: null });
+        const cur = choices.get(idx);
+        const delta = ch.delta || ch.message || {};
+        if (delta.role) cur.role = delta.role;
+        if (typeof delta.content === "string") cur.content += delta.content;
+        if (typeof delta.reasoning_content === "string") cur.reasoning += delta.reasoning_content;
+        if (typeof delta.reasoning === "string") cur.reasoning += delta.reasoning;
+        const tcList = delta.tool_calls || [];
+        for (const tc of tcList) {
+          const ti = tc.index ?? 0;
+          if (!cur.toolCalls.has(ti)) cur.toolCalls.set(ti, { id: tc.id || "", type: tc.type || "function", function: { name: "", arguments: "" } });
+          const slot = cur.toolCalls.get(ti);
+          if (tc.id) slot.id = tc.id;
+          if (tc.type) slot.type = tc.type;
+          if (tc.function?.name) slot.function.name += tc.function.name;
+          if (tc.function?.arguments) slot.function.arguments += tc.function.arguments;
+        }
+        if (ch.finish_reason) cur.finishReason = ch.finish_reason;
+      }
+    }
+    if (!choices.size) return null;
+    const outChoices = [...choices.entries()].sort((a, b) => a[0] - b[0]).map(([index, c]) => {
+      const message = { role: c.role };
+      if (c.toolCalls.size) {
+        message.content = c.content || null;
+        message.tool_calls = [...c.toolCalls.entries()].sort((a, b) => a[0] - b[0]).map(([, tc]) => tc);
+      } else {
+        message.content = c.content;
+      }
+      if (c.reasoning) message.reasoning_content = c.reasoning;
+      return { index, message, finish_reason: c.finishReason || "stop" };
+    });
+    const out = {
+      id: id || "chatcmpl-cached",
+      object: "chat.completion",
+      created: created ?? Math.floor(Date.now() / 1000),
+      model: model || "",
+      choices: outChoices,
+    };
+    if (systemFingerprint !== undefined) out.system_fingerprint = systemFingerprint;
+    if (usage) out.usage = usage;
+    return JSON.stringify(out);
+  } catch {
+    return null;
+  }
+}
+
+export function jsonToStream(bodyJson) {
+  try {
+    const parsed = typeof bodyJson === "string" ? JSON.parse(bodyJson) : bodyJson;
+    if (!parsed || typeof parsed !== "object" || !Array.isArray(parsed.choices)) return null;
+    const events = [];
+    for (const choice of parsed.choices) {
+      const idx = choice.index ?? 0;
+      const msg = choice.message || {};
+      const base = {
+        id: parsed.id || "chatcmpl-cached",
+        object: "chat.completion.chunk",
+        created: parsed.created ?? Math.floor(Date.now() / 1000),
+        model: parsed.model || "",
+        choices: [],
+      };
+      const firstDelta = { role: msg.role || "assistant" };
+      if (msg.content) firstDelta.content = msg.content;
+      if (msg.reasoning_content) firstDelta.reasoning_content = msg.reasoning_content;
+      if (Array.isArray(msg.tool_calls) && msg.tool_calls.length) {
+        firstDelta.tool_calls = msg.tool_calls.map((tc, i) => ({
+          index: i, id: tc.id || "", type: tc.type || "function",
+          function: { name: tc.function?.name || "", arguments: tc.function?.arguments || "" },
+        }));
+      }
+      events.push({ ...base, choices: [{ index: idx, delta: firstDelta, finish_reason: null }] });
+      events.push({ ...base, choices: [{ index: idx, delta: {}, finish_reason: choice.finish_reason || "stop" }] });
+    }
+    if (parsed.usage) {
+      events.push({
+        id: parsed.id || "chatcmpl-cached", object: "chat.completion.chunk",
+        created: parsed.created ?? Math.floor(Date.now() / 1000), model: parsed.model || "",
+        choices: [], usage: parsed.usage,
+      });
+    }
+    return events.map((e) => `data: ${JSON.stringify(e)}\n\n`).join("") + "data: [DONE]\n\n";
+  } catch {
+    return null;
+  }
+}
+
 /** Build a streaming Response that replays a cached SSE payload event by event. */
 export function createSseReplayResponse(body, { status = 200, headers = {} } = {}) {
   const events = splitSseEvents(body);
